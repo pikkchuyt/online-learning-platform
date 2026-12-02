@@ -2,6 +2,7 @@ using LearnHub.Domain.Common;
 using LearnHub.Domain.Entities;
 using LearnHub.Domain.Interfaces;
 using LearnHub.Domain.Queries;
+using LearnHub.Domain.ReadModels;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -9,7 +10,7 @@ namespace LearnHub.Infrastructure.Persistence.Repositories;
 
 public sealed class CourseRepository(AppDbContext db) : ICourseRepository
 {
-    public async Task<PagedResult<Course>> SearchAsync(CourseFilter filter, CancellationToken ct = default)
+    public async Task<PagedResult<CourseSummary>> SearchAsync(CourseFilter filter, CancellationToken ct = default)
     {
         var query = ApplyFilter(db.Courses.AsNoTracking(), filter);
         var total = await query.CountAsync(ct);
@@ -24,12 +25,24 @@ public sealed class CourseRepository(AppDbContext db) : ICourseRepository
             _ => query.OrderBy(c => c.Title).ThenBy(c => c.Id),
         };
 
+        // Проєкція: викладач і лічильники рахуються в тому ж SQL (JOIN + підзапити),
+        // тому кількість запитів не залежить від розміру сторінки (немає N+1).
         var items = await query
             .Skip((filter.Page - 1) * filter.PageSize)
             .Take(filter.PageSize)
+            .Select(c => new CourseSummary(
+                c.Id,
+                c.Title,
+                c.Category,
+                c.IsPublished,
+                c.TeacherId,
+                c.Teacher!.FullName,
+                c.Lessons.Count,
+                c.Enrollments.Count,
+                c.CreatedAt))
             .ToListAsync(ct);
 
-        return new PagedResult<Course>(items, filter.Page, filter.PageSize, total);
+        return new PagedResult<CourseSummary>(items, filter.Page, filter.PageSize, total);
     }
 
     public Task<Course?> GetByIdAsync(Guid id, CancellationToken ct = default) =>
