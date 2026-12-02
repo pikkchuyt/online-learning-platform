@@ -41,9 +41,10 @@ public sealed class QuizService(
             LessonId = lessonId,
             Title = request.Title.Trim(),
             PassingScore = request.PassingScore,
-            Questions = [.. request.Questions.Select(q => new QuizQuestion
+            Questions = [.. request.Questions.Select((q, i) => new QuizQuestion
             {
                 Id = Guid.NewGuid(),
+                Position = i + 1,
                 Text = q.Text.Trim(),
                 Options = [.. q.Options.Select(o => o.Trim())],
                 CorrectOptionIndex = q.CorrectOptionIndex,
@@ -67,7 +68,7 @@ public sealed class QuizService(
         var enrollment = await enrollments.GetWithProgressAsync(request.EnrollmentId, ct)
             ?? throw NotFoundException.For("Enrollment", request.EnrollmentId);
 
-        var questions = quiz.Questions.OrderBy(q => q.Id).ToList();
+        var questions = quiz.Questions.OrderBy(q => q.Position).ToList();
         if (request.Answers.Count != questions.Count)
         {
             throw new BusinessRuleException($"Expected {questions.Count} answers, got {request.Answers.Count}.");
@@ -91,5 +92,5 @@ public sealed class QuizService(
         q.LessonId,
         q.Title,
         q.PassingScore,
-        [.. q.Questions.OrderBy(x => x.Id).Select(x => new QuestionDto(x.Id, x.Text, x.Options))]);
+        [.. q.Questions.OrderBy(x => x.Position).Select(x => new QuestionDto(x.Id, x.Text, x.Options))]);
 }
