@@ -1,9 +1,13 @@
+using LearnHub.Domain.Common;
+
 namespace LearnHub.Application.Courses;
 
 /// <summary>Бізнес-логіка роботи з курсами (шар між контролером і репозиторієм).</summary>
 public interface ICourseService
 {
-    Task<IReadOnlyList<CourseDto>> GetAllAsync(CancellationToken ct = default);
-    Task<CourseDto?> GetByIdAsync(Guid id, CancellationToken ct = default);
-    Task<CourseDto> CreateAsync(CreateCourseRequest request, CancellationToken ct = default);
+    Task<PagedResult<CourseListItemDto>> SearchAsync(CourseQuery query, CancellationToken ct = default);
+    Task<CourseDetailsDto> GetAsync(Guid id, CancellationToken ct = default);
+    Task<CourseDetailsDto> CreateAsync(CreateCourseRequest request, CancellationToken ct = default);
+    Task<CourseDetailsDto> UpdateAsync(Guid id, UpdateCourseRequest request, CancellationToken ct = default);
+    Task DeleteAsync(Guid id, CancellationToken ct = default);
 }
