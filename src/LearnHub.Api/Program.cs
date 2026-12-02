@@ -1,3 +1,4 @@
+using LearnHub.Api.Auth;
 using LearnHub.Api.Extensions;
 using LearnHub.Api.Middleware;
 using LearnHub.Application;
@@ -13,6 +14,7 @@ builder.Services.AddProblemDetails();
 builder.Services.AddSwaggerDocumentation();
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddJwtAuthentication();
 builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>("database");
 
 var app = builder.Build();
@@ -20,7 +22,11 @@ var app = builder.Build();
 if (!app.Environment.IsProduction())
 {
     app.UseSwagger();
-    app.UseSwaggerUI(o => o.SwaggerEndpoint("/swagger/v1/swagger.json", "LearnHub API v1"));
+    app.UseSwaggerUI(o =>
+    {
+        o.SwaggerEndpoint("/swagger/v1/swagger.json", "LearnHub API v1");
+        o.EnablePersistAuthorization();
+    });
 }
 
 if (app.Environment.IsDevelopment())
@@ -35,6 +41,7 @@ if (app.Environment.IsDevelopment())
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.UseStatusCodePages();
 app.UseHttpsRedirection();
+app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
 

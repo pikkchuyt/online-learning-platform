@@ -15,5 +15,6 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
         b.HasIndex(x => x.Email).IsUnique();
         b.Property(x => x.FullName).HasMaxLength(200).IsRequired();
         b.Property(x => x.Role).HasConversion<string>().HasMaxLength(20);
+        b.Property(x => x.PasswordHash).HasMaxLength(100);
     }
 }
