@@ -33,6 +33,8 @@ public sealed partial class ExceptionHandlingMiddleware(
             NotFoundException => (StatusCodes.Status404NotFound, "Resource not found"),
             ConflictException => (StatusCodes.Status409Conflict, "Resource conflict"),
             BusinessRuleException => (StatusCodes.Status422UnprocessableEntity, "Business rule violation"),
+            FileTooLargeException => (StatusCodes.Status413PayloadTooLarge, "File too large"),
+            UnsupportedFileException => (StatusCodes.Status415UnsupportedMediaType, "Unsupported file"),
             BadHttpRequestException bad => (bad.StatusCode, "Bad request"),
             OperationCanceledException when context.RequestAborted.IsCancellationRequested => (499, "Client closed request"),
             _ => (StatusCodes.Status500InternalServerError, "An unexpected error occurred"),
@@ -68,6 +70,7 @@ public sealed partial class ExceptionHandlingMiddleware(
         404 => "https://tools.ietf.org/html/rfc9110#section-15.5.5",
         409 => "https://tools.ietf.org/html/rfc9110#section-15.5.10",
         413 => "https://tools.ietf.org/html/rfc9110#section-15.5.14",
+        415 => "https://tools.ietf.org/html/rfc9110#section-15.5.16",
         422 => "https://tools.ietf.org/html/rfc9110#section-15.5.21",
         _ => "https://tools.ietf.org/html/rfc9110#section-15.6.1",
     };

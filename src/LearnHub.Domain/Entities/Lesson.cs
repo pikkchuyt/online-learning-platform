@@ -14,4 +14,5 @@ public class Lesson
     public Course? Course { get; set; }
 
     public ICollection<Quiz> Quizzes { get; set; } = [];
+    public ICollection<LessonMaterial> Materials { get; set; } = [];
 }

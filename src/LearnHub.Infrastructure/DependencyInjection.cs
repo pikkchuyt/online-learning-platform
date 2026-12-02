@@ -1,6 +1,8 @@
+using LearnHub.Application.Materials;
 using LearnHub.Domain.Interfaces;
 using LearnHub.Infrastructure.Persistence;
 using LearnHub.Infrastructure.Persistence.Repositories;
+using LearnHub.Infrastructure.Storage;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -21,6 +23,14 @@ public static class DependencyInjection
         services.AddScoped<ILessonRepository, LessonRepository>();
         services.AddScoped<IEnrollmentRepository, EnrollmentRepository>();
         services.AddScoped<IQuizRepository, QuizRepository>();
+        services.AddScoped<IMaterialRepository, MaterialRepository>();
+
+        services.AddOptions<FileStorageOptions>()
+            .Bind(config.GetSection(FileStorageOptions.SectionName))
+            .Validate(o => o.MaxFileSizeMb is > 0 and <= 500, "FileStorage:MaxFileSizeMb must be between 1 and 500.")
+            .Validate(o => !string.IsNullOrWhiteSpace(o.RootPath), "FileStorage:RootPath is required.")
+            .ValidateOnStart();
+        services.AddSingleton<IFileStorage, LocalFileStorage>();
         return services;
     }
 }

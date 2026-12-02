@@ -1,6 +1,7 @@
 using LearnHub.Application.Courses;
 using LearnHub.Application.Enrollments;
 using LearnHub.Application.Lessons;
+using LearnHub.Application.Materials;
 using LearnHub.Application.Quizzes;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -16,6 +17,7 @@ public static class DependencyInjection
         services.AddScoped<ILessonService, LessonService>();
         services.AddScoped<IEnrollmentService, EnrollmentService>();
         services.AddScoped<IQuizService, QuizService>();
+        services.AddScoped<IMaterialService, MaterialService>();
         return services;
     }
 }

@@ -59,7 +59,27 @@ curl http://localhost:5080/health
 | Змінна | Призначення |
 |---|---|
 | `ConnectionStrings__Default` | рядок підключення до PostgreSQL |
-| `ASPNETCORE_ENVIRONMENT` | `Development` / `Production` |
+| `ASPNETCORE_ENVIRONMENT` | `Development` / `Testing` / `Production` |
+| `FileStorage__RootPath` | каталог для файлів матеріалів (типово `storage/materials`) |
+| `FileStorage__MaxFileSizeMb` | ліміт розміру файла, МБ (типово 50) |
+| `TEST_DB_CONNECTION` | (лише тести) PostgreSQL для тимчасових тестових баз |
+
+### Документація API
+
+Swagger UI: <http://localhost:5080/swagger> (у середовищах Development і Testing), специфікація OpenAPI — `/swagger/v1/swagger.json`. Описи endpoint-ів беруться з XML-коментарів контролерів, коди відповідей — з `[ProducesResponseType]`.
+
+### Інтеграційні тести
+
+`tests/LearnHub.Tests`: xUnit + `WebApplicationFactory<Program>` (запит → відповідь → перевірка стану БД). Тести ніколи не торкаються робочої БД:
+
+```bash
+# варіант 1: Docker є — Testcontainers сам підніме postgres:16-alpine
+dotnet test
+
+# варіант 2: без Docker — тимчасова база на наявному PostgreSQL (створюється і видаляється автоматично)
+export TEST_DB_CONNECTION="Host=localhost;Port=5432;Database=postgres;Username=postgres;Password=<пароль>"
+dotnet test
+```
 
 ### Перевірка коду
 
@@ -83,6 +103,9 @@ dotnet format --verify-no-changes
 | POST | `/api/enrollments/{id}/progress` | позначити урок пройденим |
 | POST | `/api/lessons/{lessonId}/quizzes` | створити тест до уроку |
 | GET / DELETE | `/api/quizzes/{id}` | тест (без правильних відповідей) |
+| GET / POST | `/api/lessons/{lessonId}/materials` | матеріали уроку / завантажити файл (multipart, поле `file`) |
+| GET | `/api/materials/{id}/download` | отримати файл |
+| DELETE | `/api/materials/{id}` | видалити матеріал |
 | POST | `/api/quizzes/{id}/submit` | надіслати відповіді; складений тест зараховує урок |
 
 ### Формат помилок
@@ -94,6 +117,8 @@ dotnet format --verify-no-changes
 | 400 | невалідне тіло / параметри (`ValidationProblemDetails` зі словником `errors`) |
 | 404 | ресурс не знайдено |
 | 409 | конфлікт: повторний запис на курс, зайнятий порядковий номер уроку, видалення курсу зі студентами |
+| 413 | файл більший за ліміт |
+| 415 | непідтримуваний тип файла або вміст не відповідає розширенню |
 | 422 | порушено бізнес-правило: запис на неопублікований курс, урок з іншого курсу, публікація курсу без уроків |
 | 500 | неочікувана помилка (деталі лише в журналі сервера) |
 
@@ -112,3 +137,9 @@ dotnet format --verify-no-changes
 - виявлено N+1 у списку курсів (62 SQL-запити на сторінку з 20 курсів) і усунуто проєкцією (2 запити); `Include` / `AsSplitQuery` там, де потрібні сутності;
 - пагінація, фільтрація, сортування для `/api/courses`;
 - DataAnnotations + `IValidatableObject`, глобальний `ExceptionHandlingMiddleware` → Problem Details, коди 400/404/409/422/500.
+
+### Етап 3 — документування, тестування, файли
+- OpenAPI (Swashbuckle) + Swagger UI, описи з XML-коментарів, коди відповідей і схеми Problem Details;
+- 18 інтеграційних тестів (курси, записи, прогрес, файли, health) з окремою тестовою БД: Testcontainers або тимчасова база;
+- матеріали уроків: завантаження PDF/MP4/PNG/JPEG з перевіркою розширення, сигнатури вмісту й розміру, випадкові імена на диску, віддача файла з правильним Content-Type;
+- виправлено: `[Produces("application/json")]` перезаписував тип помилок валідації на `application/json` замість `application/problem+json` (знайдено тестом).
