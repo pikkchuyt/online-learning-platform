@@ -51,7 +51,7 @@ public sealed partial class ExceptionHandlingMiddleware(
         {
             Status = status,
             Title = title,
-            Type = $"https://httpstatuses.io/{status}",
+            Type = TypeFor(status),
             Detail = status >= 500 ? "The server could not complete the request." : exception.Message,
             Instance = context.Request.Path,
         };
@@ -60,6 +60,17 @@ public sealed partial class ExceptionHandlingMiddleware(
         context.Response.StatusCode = status;
         await context.Response.WriteAsJsonAsync(problem, (System.Text.Json.JsonSerializerOptions?)null, "application/problem+json", context.RequestAborted);
     }
+
+    // Ті самі посилання на RFC 9110, що й у вбудованих ValidationProblemDetails — один стиль для всіх помилок.
+    private static string TypeFor(int status) => status switch
+    {
+        400 => "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+        404 => "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+        409 => "https://tools.ietf.org/html/rfc9110#section-15.5.10",
+        413 => "https://tools.ietf.org/html/rfc9110#section-15.5.14",
+        422 => "https://tools.ietf.org/html/rfc9110#section-15.5.21",
+        _ => "https://tools.ietf.org/html/rfc9110#section-15.6.1",
+    };
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Unhandled exception for {Method} {Path}")]
     private static partial void LogUnhandled(ILogger logger, Exception ex, string method, string path);
