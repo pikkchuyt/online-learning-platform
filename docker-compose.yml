@@ -1,0 +1,14 @@
+# Локальна PostgreSQL для розробки. Пароль береться зі змінної оточення POSTGRES_PASSWORD (.env не комітиться).
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: learnhub
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+volumes:
+  pgdata:
