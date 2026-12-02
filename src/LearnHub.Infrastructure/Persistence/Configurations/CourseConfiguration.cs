@@ -15,6 +15,13 @@ public sealed class CourseConfiguration : IEntityTypeConfiguration<Course>
         b.Property(x => x.Description).HasMaxLength(4000);
         b.Property(x => x.Category).HasMaxLength(100).IsRequired();
 
+        // Каталог: фільтр за категорією й статусом публікації + сортування «найновіші спочатку».
+        // Складений B-tree індекс у тому ж порядку, що й WHERE/ORDER BY, дає Index Scan замість
+        // Seq Scan + Sort по всій таблиці (див. docs/perf).
+        b.HasIndex(x => new { x.Category, x.IsPublished, x.CreatedAt, x.Id })
+            .IsDescending(false, false, true, false)
+            .HasDatabaseName("IX_courses_catalog");
+
         // Викладач (1) — курси (N). Не даємо видалити викладача, у якого є курси.
         b.HasOne(x => x.Teacher)
             .WithMany(u => u.TaughtCourses)

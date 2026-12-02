@@ -1,4 +1,5 @@
 using LearnHub.Application.Lessons;
+using LearnHub.Application.Videos;
 
 using Microsoft.AspNetCore.Mvc;
 
@@ -7,8 +8,21 @@ namespace LearnHub.Api.Controllers;
 /// <summary>Уроки курсу.</summary>
 [ApiController]
 [Tags("Lessons")]
-public sealed class LessonsController(ILessonService lessons) : ControllerBase
+public sealed class LessonsController(ILessonService lessons, IVideoInfoService videos) : ControllerBase
 {
+    /// <summary>Метадані відео уроку із зовнішнього відео-хостингу (YouTube / Vimeo oEmbed), з кешуванням.</summary>
+    /// <response code="200">Метадані; fromCache=true — відповідь з кешу без запиту до хостингу.</response>
+    /// <response code="404">Урок або відео не знайдено.</response>
+    /// <response code="422">В уроці немає відео.</response>
+    /// <response code="503">Відео-хостинг недоступний або не відповів вчасно.</response>
+    [HttpGet("api/lessons/{id:guid}/video-info")]
+    [ProducesResponseType<VideoInfo>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable, "application/problem+json")]
+    public async Task<ActionResult<VideoInfo>> GetVideoInfo(Guid id, CancellationToken ct) =>
+        Ok(await videos.GetForLessonAsync(id, ct));
+
     /// <summary>Уроки курсу в порядку проходження.</summary>
     /// <response code="404">Курсу не існує.</response>
     [HttpGet("api/courses/{courseId:guid}/lessons")]

@@ -41,7 +41,10 @@ docker compose up -d db
 # 2. Інструменти (dotnet-ef фіксується в dotnet-tools.json)
 dotnet tool restore
 
-# 3. Рядок підключення — тільки через змінну оточення, не в репозиторії
+# 3. Рядок підключення — тільки поза репозиторієм:
+#    локально через user-secrets (зберігається в профілі користувача, не в проєкті)
+dotnet user-secrets set "ConnectionStrings:Default" "Host=localhost;Port=5432;Database=learnhub;Username=postgres;Password=<пароль>" --project src/LearnHub.Api
+#    або змінною оточення (сервер / CI)
 export ConnectionStrings__Default="Host=localhost;Port=5432;Database=learnhub;Username=postgres;Password=<пароль>"
 
 # 4. Міграції
@@ -54,6 +57,16 @@ curl http://localhost:5080/health
 
 У середовищі Development застосунок під час старту сам застосовує міграції й додає демо-дані (3 користувачі, 1 курс із 2 уроками).
 
+### Конфігурація та середовища
+
+Джерела налаштувань (кожне наступне перекриває попереднє): `appsettings.json` → `appsettings.{Environment}.json` → user-secrets (лише Development) → змінні оточення → аргументи командного рядка. У репозиторії немає жодного пароля: `appsettings.json` містить порожню заглушку, а відсутній рядок підключення зупиняє запуск зі зрозумілим повідомленням. Опції (`FileStorage`, `Certificates`, `VideoMetadata`) перевіряються під час старту (`ValidateOnStart`).
+
+| Середовище | Особливості |
+|---|---|
+| Development | Swagger, міграції й демо-дані на старті, SQL у журналі, секрети з user-secrets |
+| Testing | для інтеграційних тестів, без демо-даних |
+| Production | `appsettings.Production.json`: менше логів, обмежений `AllowedHosts`, файли в `/var/lib/learnhub`, без Swagger; усі секрети — змінними оточення |
+
 ### Змінні оточення
 
 | Змінна | Призначення |
@@ -62,6 +75,9 @@ curl http://localhost:5080/health
 | `ASPNETCORE_ENVIRONMENT` | `Development` / `Testing` / `Production` |
 | `FileStorage__RootPath` | каталог для файлів матеріалів (типово `storage/materials`) |
 | `FileStorage__MaxFileSizeMb` | ліміт розміру файла, МБ (типово 50) |
+| `Certificates__RenderDelaySeconds` | штучна тривалість генерації сертифіката (демо фонової задачі) |
+| `VideoMetadata__YouTubeOEmbedUrl`, `VideoMetadata__VimeoOEmbedUrl` | адреси oEmbed API відео-хостингів |
+| `VideoMetadata__AttemptTimeoutSeconds`, `VideoMetadata__TotalTimeoutSeconds`, `VideoMetadata__CacheMinutes` | тайм-аути та час кешування |
 | `TEST_DB_CONNECTION` | (лише тести) PostgreSQL для тимчасових тестових баз |
 
 ### Документація API
@@ -106,6 +122,10 @@ dotnet format --verify-no-changes
 | GET / POST | `/api/lessons/{lessonId}/materials` | матеріали уроку / завантажити файл (multipart, поле `file`) |
 | GET | `/api/materials/{id}/download` | отримати файл |
 | DELETE | `/api/materials/{id}` | видалити матеріал |
+| GET | `/api/lessons/{id}/video-info` | метадані відео уроку з YouTube / Vimeo (oEmbed), з кешем |
+| POST | `/api/enrollments/{id}/certificate` | замовити сертифікат → `202 Accepted` + задача у фоні |
+| GET | `/api/jobs/{id}` | стан фонової задачі |
+| GET | `/api/certificates/{id}/download` | завантажити сертифікат |
 | POST | `/api/quizzes/{id}/submit` | надіслати відповіді; складений тест зараховує урок |
 
 ### Формат помилок
@@ -119,6 +139,7 @@ dotnet format --verify-no-changes
 | 409 | конфлікт: повторний запис на курс, зайнятий порядковий номер уроку, видалення курсу зі студентами |
 | 413 | файл більший за ліміт |
 | 415 | непідтримуваний тип файла або вміст не відповідає розширенню |
+| 503 | зовнішній сервіс (відео-хостинг) недоступний або не відповів вчасно |
 | 422 | порушено бізнес-правило: запис на неопублікований курс, урок з іншого курсу, публікація курсу без уроків |
 | 500 | неочікувана помилка (деталі лише в журналі сервера) |
 
@@ -143,3 +164,10 @@ dotnet format --verify-no-changes
 - 18 інтеграційних тестів (курси, записи, прогрес, файли, health) з окремою тестовою БД: Testcontainers або тимчасова база;
 - матеріали уроків: завантаження PDF/MP4/PNG/JPEG з перевіркою розширення, сигнатури вмісту й розміру, випадкові імена на диску, віддача файла з правильним Content-Type;
 - виправлено: `[Produces("application/json")]` перезаписував тип помилок валідації на `application/json` замість `application/problem+json` (знайдено тестом).
+
+### Етап 4 — фонові задачі, зовнішні інтеграції, оптимізація
+- конфігурація за середовищами (Development / Testing / Production), секрети через user-secrets і змінні оточення, перевірка опцій на старті;
+- фонова генерація сертифіката: `202 Accepted` за ~0.1 с, задача в `Channel<T>` + `BackgroundService`, стан у таблиці `background_jobs`, відновлення незавершених задач після перезапуску;
+- зовнішній REST API (oEmbed YouTube/Vimeo): typed `HttpClient`, тайм-аут спроби 3 с і загальний 8 с, 2 повтори з експоненційною затримкою, 503 Problem Details при збої, `IMemoryCache` на 60 хв;
+- оптимізація: на 300 000 курсів план із Seq Scan замінено на Index Scan складеним індексом `IX_courses_catalog` — 20.4 → 0.49 мс у БД, 42 → 8.3 мс на HTTP (деталі в [`docs/perf`](docs/perf/README.md));
+- `tools/oembed_stub.py` — локальна заглушка oEmbed для демонстрації тайм-аутів і збоїв.

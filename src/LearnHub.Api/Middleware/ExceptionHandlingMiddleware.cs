@@ -35,12 +35,13 @@ public sealed partial class ExceptionHandlingMiddleware(
             BusinessRuleException => (StatusCodes.Status422UnprocessableEntity, "Business rule violation"),
             FileTooLargeException => (StatusCodes.Status413PayloadTooLarge, "File too large"),
             UnsupportedFileException => (StatusCodes.Status415UnsupportedMediaType, "Unsupported file"),
+            ExternalServiceException => (StatusCodes.Status503ServiceUnavailable, "External service unavailable"),
             BadHttpRequestException bad => (bad.StatusCode, "Bad request"),
             OperationCanceledException when context.RequestAborted.IsCancellationRequested => (499, "Client closed request"),
             _ => (StatusCodes.Status500InternalServerError, "An unexpected error occurred"),
         };
 
-        if (status >= 500)
+        if (status >= 500 && exception is not ExternalServiceException)
         {
             LogUnhandled(logger, exception, context.Request.Method, context.Request.Path);
         }
@@ -54,7 +55,9 @@ public sealed partial class ExceptionHandlingMiddleware(
             Status = status,
             Title = title,
             Type = TypeFor(status),
-            Detail = status >= 500 ? "The server could not complete the request." : exception.Message,
+            Detail = status == StatusCodes.Status500InternalServerError
+                ? "The server could not complete the request."
+                : exception.Message,
             Instance = context.Request.Path,
         };
         problem.Extensions["traceId"] = Activity.Current?.Id ?? context.TraceIdentifier;
@@ -71,6 +74,7 @@ public sealed partial class ExceptionHandlingMiddleware(
         409 => "https://tools.ietf.org/html/rfc9110#section-15.5.10",
         413 => "https://tools.ietf.org/html/rfc9110#section-15.5.14",
         415 => "https://tools.ietf.org/html/rfc9110#section-15.5.16",
+        503 => "https://tools.ietf.org/html/rfc9110#section-15.6.4",
         422 => "https://tools.ietf.org/html/rfc9110#section-15.5.21",
         _ => "https://tools.ietf.org/html/rfc9110#section-15.6.1",
     };
