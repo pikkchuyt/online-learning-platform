@@ -13,6 +13,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<LessonProgress> LessonProgress => Set<LessonProgress>();
     public DbSet<Quiz> Quizzes => Set<Quiz>();
     public DbSet<QuizQuestion> QuizQuestions => Set<QuizQuestion>();
+    public DbSet<LessonMaterial> LessonMaterials => Set<LessonMaterial>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
