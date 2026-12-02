@@ -14,7 +14,7 @@ namespace LearnHub.Tests;
 [Collection(ApiCollection.Name)]
 public sealed class CoursesApiTests(LearnHubApiFactory factory)
 {
-    private readonly HttpClient _client = factory.CreateClient();
+    private readonly HttpClient _client = factory.CreateClientAsAsync().GetAwaiter().GetResult();
 
     [Fact]
     public async Task CreateCourse_Returns201_AndPersistsRow()

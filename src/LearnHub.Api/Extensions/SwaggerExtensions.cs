@@ -18,6 +18,19 @@ public static class SwaggerExtensions
                 Description = "Платформа онлайн-навчання: курси, уроки, матеріали, записи студентів, прогрес і тести.",
             });
 
+            // Кнопка Authorize у Swagger UI: Bearer JWT для захищених endpoint-ів.
+            options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+            {
+                Type = SecuritySchemeType.Http,
+                Scheme = "bearer",
+                BearerFormat = "JWT",
+                Description = "Access token з POST /api/auth/login (без префікса Bearer).",
+            });
+            options.AddSecurityRequirement(document => new OpenApiSecurityRequirement
+            {
+                [new OpenApiSecuritySchemeReference("Bearer", document)] = [],
+            });
+
             // XML-коментарі з контролерів (Api) і DTO (Application) потрапляють в опис специфікації.
             foreach (var assembly in new[] { Assembly.GetExecutingAssembly(), typeof(LearnHub.Application.DependencyInjection).Assembly })
             {

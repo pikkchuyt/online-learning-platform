@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
@@ -6,6 +7,7 @@ namespace LearnHub.Api.Controllers;
 /// <summary>Службовий endpoint перевірки стану застосунку та БД.</summary>
 [ApiController]
 [Route("health")]
+[AllowAnonymous]
 public sealed class HealthController(HealthCheckService healthChecks, TimeProvider clock) : ControllerBase
 {
     /// <summary>Стан застосунку: 200 Healthy або 503, якщо БД недоступна.</summary>

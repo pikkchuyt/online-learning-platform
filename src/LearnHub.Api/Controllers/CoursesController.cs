@@ -1,6 +1,7 @@
 using LearnHub.Application.Courses;
 using LearnHub.Domain.Common;
 
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace LearnHub.Api.Controllers;
@@ -16,6 +17,7 @@ public sealed class CoursesController(ICourseService courses) : ControllerBase
     /// <response code="200">Сторінка курсів з метаданими пагінації.</response>
     /// <response code="400">Некоректні параметри (наприклад, pageSize &gt; 100).</response>
     [HttpGet]
+    [AllowAnonymous]
     [ProducesResponseType<PagedResult<CourseListItemDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     public async Task<ActionResult<PagedResult<CourseListItemDto>>> Search([FromQuery] CourseQuery query, CancellationToken ct) =>
@@ -27,6 +29,7 @@ public sealed class CoursesController(ICourseService courses) : ControllerBase
     /// <response code="200">Курс знайдено.</response>
     /// <response code="404">Курсу не існує.</response>
     [HttpGet("{id:guid}")]
+    [AllowAnonymous]
     [ProducesResponseType<CourseDetailsDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
     public async Task<ActionResult<CourseDetailsDto>> Get(Guid id, CancellationToken ct) =>
