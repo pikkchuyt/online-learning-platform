@@ -8,7 +8,6 @@ namespace LearnHub.Application.Courses;
 
 public sealed class CourseService(
     ICourseRepository courses,
-    ILessonRepository lessons,
     IEnrollmentRepository enrollments,
     IUserRepository users,
     TimeProvider clock) : ICourseService
@@ -16,18 +15,11 @@ public sealed class CourseService(
     public async Task<PagedResult<CourseListItemDto>> SearchAsync(CourseQuery query, CancellationToken ct = default)
     {
         var page = await courses.SearchAsync(query.ToFilter(), ct);
-
-        var items = new List<CourseListItemDto>();
-        foreach (var c in page.Items)
-        {
-            // Для кожного курсу окремо дотягуємо викладача та лічильники.
-            var teacher = await users.GetByIdAsync(c.TeacherId, ct);
-            var lessonCount = await lessons.CountByCourseAsync(c.Id, ct);
-            var studentCount = await enrollments.CountByCourseAsync(c.Id, ct);
-            items.Add(new CourseListItemDto(
+        var items = page.Items
+            .Select(c => new CourseListItemDto(
                 c.Id, c.Title, c.Category, c.IsPublished, c.TeacherId,
-                teacher?.FullName ?? string.Empty, lessonCount, studentCount, c.CreatedAt));
-        }
+                c.TeacherName, c.LessonCount, c.StudentCount, c.CreatedAt))
+            .ToList();
 
         return new PagedResult<CourseListItemDto>(items, page.Page, page.PageSize, page.TotalCount);
     }
