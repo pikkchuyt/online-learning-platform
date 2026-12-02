@@ -55,6 +55,7 @@ public sealed class LearnHubApiFactory : WebApplicationFactory<Program>, IAsyncL
         builder.UseSetting("ConnectionStrings:Default", ConnectionString);
         builder.UseSetting("FileStorage:RootPath", _storageRoot);
         builder.UseSetting("FileStorage:MaxFileSizeMb", "1");
+        builder.UseSetting("Certificates:RenderDelaySeconds", "0");
     }
 
     public new async Task DisposeAsync()
