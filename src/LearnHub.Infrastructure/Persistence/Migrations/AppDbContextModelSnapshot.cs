@@ -123,6 +123,45 @@ namespace LearnHub.Infrastructure.Persistence.Migrations
                     b.ToTable("lessons", (string)null);
                 });
 
+            modelBuilder.Entity("LearnHub.Domain.Entities.LessonMaterial", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("LessonId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("OriginalFileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("StoredFileName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("UploadedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LessonId");
+
+                    b.HasIndex("StoredFileName")
+                        .IsUnique();
+
+                    b.ToTable("lesson_materials", (string)null);
+                });
+
             modelBuilder.Entity("LearnHub.Domain.Entities.LessonProgress", b =>
                 {
                     b.Property<Guid>("Id")
@@ -275,6 +314,17 @@ namespace LearnHub.Infrastructure.Persistence.Migrations
                     b.Navigation("Course");
                 });
 
+            modelBuilder.Entity("LearnHub.Domain.Entities.LessonMaterial", b =>
+                {
+                    b.HasOne("LearnHub.Domain.Entities.Lesson", "Lesson")
+                        .WithMany("Materials")
+                        .HasForeignKey("LessonId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Lesson");
+                });
+
             modelBuilder.Entity("LearnHub.Domain.Entities.LessonProgress", b =>
                 {
                     b.HasOne("LearnHub.Domain.Entities.Enrollment", "Enrollment")
@@ -330,6 +380,8 @@ namespace LearnHub.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("LearnHub.Domain.Entities.Lesson", b =>
                 {
+                    b.Navigation("Materials");
+
                     b.Navigation("Quizzes");
                 });
 

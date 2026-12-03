@@ -8,6 +8,7 @@ namespace LearnHub.Api.Controllers;
 [Route("health")]
 public sealed class HealthController(HealthCheckService healthChecks, TimeProvider clock) : ControllerBase
 {
+    /// <summary>Стан застосунку: 200 Healthy або 503, якщо БД недоступна.</summary>
     [HttpGet]
     public async Task<IActionResult> Get(CancellationToken ct)
     {

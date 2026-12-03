@@ -1,3 +1,4 @@
+using LearnHub.Api.Extensions;
 using LearnHub.Api.Middleware;
 using LearnHub.Application;
 using LearnHub.Infrastructure;
@@ -9,17 +10,21 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
 builder.Services.AddProblemDetails();
-builder.Services.AddOpenApi();
+builder.Services.AddSwaggerDocumentation();
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>("database");
 
 var app = builder.Build();
 
+if (!app.Environment.IsProduction())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI(o => o.SwaggerEndpoint("/swagger/v1/swagger.json", "LearnHub API v1"));
+}
+
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
-
     // Локально: застосувати міграції та заповнити демо-дані.
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
