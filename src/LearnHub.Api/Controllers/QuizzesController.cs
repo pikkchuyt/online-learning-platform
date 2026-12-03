@@ -1,5 +1,7 @@
 using LearnHub.Application.Quizzes;
+using LearnHub.Application.Security;
 
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace LearnHub.Api.Controllers;
@@ -18,6 +20,8 @@ public sealed class QuizzesController(IQuizService quizzes) : ControllerBase
 
     /// <summary>Створити тест до уроку.</summary>
     [HttpPost("api/lessons/{lessonId:guid}/quizzes")]
+    [Authorize(Policy = Permissions.CoursesCreate)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
     [ProducesResponseType<QuizDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
@@ -30,6 +34,8 @@ public sealed class QuizzesController(IQuizService quizzes) : ControllerBase
 
     /// <summary>Видалити тест.</summary>
     [HttpDelete("api/quizzes/{id:guid}")]
+    [Authorize(Policy = Permissions.CoursesCreate)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
@@ -41,6 +47,8 @@ public sealed class QuizzesController(IQuizService quizzes) : ControllerBase
     /// <summary>Надіслати відповіді. Якщо тест складено — урок зараховується в прогрес.</summary>
     /// <remarks>answers — індекси обраних варіантів у порядку питань з GET /api/quizzes/{id}.</remarks>
     [HttpPost("api/quizzes/{id:guid}/submit")]
+    [Authorize(Policy = Permissions.Enroll)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
     [ProducesResponseType<QuizResultDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity, "application/problem+json")]

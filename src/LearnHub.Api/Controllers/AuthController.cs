@@ -3,6 +3,7 @@ using LearnHub.Application.Auth;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace LearnHub.Api.Controllers;
 
@@ -10,6 +11,7 @@ namespace LearnHub.Api.Controllers;
 [ApiController]
 [Route("api/auth")]
 [Tags("Auth")]
+[EnableRateLimiting(Extensions.SecurityExtensions.AuthRateLimitPolicy)]
 public sealed class AuthController(IAuthService auth) : ControllerBase
 {
     /// <summary>Реєстрація нового студента.</summary>
@@ -58,8 +60,16 @@ public sealed class AuthController(IAuthService auth) : ControllerBase
 
     /// <summary>Профіль поточного користувача (з перевіреного токена).</summary>
     [HttpGet("me")]
+    [DisableRateLimiting]
     [ProducesResponseType<UserProfileDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized, "application/problem+json")]
     public async Task<ActionResult<UserProfileDto>> Me(CancellationToken ct) =>
         Ok(await auth.GetProfileAsync(User.GetUserId(), ct));
+
+    /// <summary>Дозволи поточного користувача (виводяться з ролі).</summary>
+    [HttpGet("me/permissions")]
+    [DisableRateLimiting]
+    [ProducesResponseType<IReadOnlyCollection<string>>(StatusCodes.Status200OK)]
+    public ActionResult<IReadOnlyCollection<string>> MyPermissions([FromServices] Application.Security.ICurrentUser current) =>
+        Ok(current.Role is { } role ? Application.Security.Permissions.ForRole(role).Order().ToArray() : []);
 }

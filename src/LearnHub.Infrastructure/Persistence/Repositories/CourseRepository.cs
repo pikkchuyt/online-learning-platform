@@ -66,10 +66,25 @@ public sealed class CourseRepository(AppDbContext db) : ICourseRepository
 
     private static IQueryable<Course> ApplyFilter(IQueryable<Course> query, CourseFilter f)
     {
+        if (f.DraftsOf is null)
+        {
+            query = query.Where(c => c.IsPublished);
+        }
+        else if (f.DraftsOf != CourseFilter.AllDrafts)
+        {
+            var ownerId = f.DraftsOf.Value;
+            query = query.Where(c => c.IsPublished || c.TeacherId == ownerId);
+        }
+
         if (f.Search is not null)
         {
-            var pattern = $"%{f.Search}%";
-            query = query.Where(c => EF.Functions.ILike(c.Title, pattern));
+            // Значення передається параметром (без SQL-ін'єкції), а % і _ екрануються,
+            // щоб користувацький текст не працював як шаблон LIKE.
+            var escaped = f.Search.Replace(@"\", @"\\", StringComparison.Ordinal)
+                .Replace("%", @"\%", StringComparison.Ordinal)
+                .Replace("_", @"\_", StringComparison.Ordinal);
+            var pattern = $"%{escaped}%";
+            query = query.Where(c => EF.Functions.ILike(c.Title, pattern, @"\"));
         }
 
         if (f.Category is not null)

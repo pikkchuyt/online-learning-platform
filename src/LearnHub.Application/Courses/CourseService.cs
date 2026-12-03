@@ -1,8 +1,9 @@
+using LearnHub.Application.Security;
 using LearnHub.Domain.Common;
 using LearnHub.Domain.Entities;
-using LearnHub.Domain.Enums;
 using LearnHub.Domain.Exceptions;
 using LearnHub.Domain.Interfaces;
+using LearnHub.Domain.Queries;
 
 namespace LearnHub.Application.Courses;
 
@@ -10,11 +11,20 @@ public sealed class CourseService(
     ICourseRepository courses,
     IEnrollmentRepository enrollments,
     IUserRepository users,
+    ICurrentUser currentUser,
     TimeProvider clock) : ICourseService
 {
     public async Task<PagedResult<CourseListItemDto>> SearchAsync(CourseQuery query, CancellationToken ct = default)
     {
-        var page = await courses.SearchAsync(query.ToFilter(), ct);
+        // Анонім і студент бачать лише опубліковані курси, викладач — ще й власні чернетки, адмін — усе.
+        var filter = query.ToFilter() with
+        {
+            DraftsOf = currentUser.Has(Permissions.CoursesManageAny) ? CourseFilter.AllDrafts
+                : currentUser.Has(Permissions.CoursesManageOwn) ? currentUser.Id
+                : null,
+        };
+
+        var page = await courses.SearchAsync(filter, ct);
         var items = page.Items
             .Select(c => new CourseListItemDto(
                 c.Id, c.Title, c.Category, c.IsPublished, c.TeacherId,
@@ -28,17 +38,15 @@ public sealed class CourseService(
     {
         var course = await courses.GetWithLessonsAsync(id, ct)
             ?? throw NotFoundException.For("Course", id);
+        currentUser.EnsureVisible(course);
         return ToDetails(course);
     }
 
     public async Task<CourseDetailsDto> CreateAsync(CreateCourseRequest request, CancellationToken ct = default)
     {
-        var teacher = await users.GetByIdAsync(request.TeacherId, ct)
-            ?? throw NotFoundException.For("User", request.TeacherId);
-        if (teacher.Role is not (UserRole.Teacher or UserRole.Admin))
-        {
-            throw new BusinessRuleException("Only a teacher or admin can own a course.");
-        }
+        // Власник курсу — завжди той, хто його створює (з токена), а не значення з тіла запиту.
+        var teacher = await users.GetByIdAsync(currentUser.Id, ct)
+            ?? throw new UnauthorizedException("User no longer exists.");
 
         var course = new Course
         {
@@ -60,6 +68,8 @@ public sealed class CourseService(
     {
         var course = await courses.GetWithLessonsAsync(id, ct)
             ?? throw NotFoundException.For("Course", id);
+        currentUser.EnsureVisible(course);
+        currentUser.EnsureCanManage(course);
 
         if (request.IsPublished && course.Lessons.Count == 0)
         {
@@ -79,6 +89,8 @@ public sealed class CourseService(
     {
         var course = await courses.GetByIdAsync(id, ct)
             ?? throw NotFoundException.For("Course", id);
+        currentUser.EnsureVisible(course);
+        currentUser.EnsureCanManage(course);
 
         if (await enrollments.CountByCourseAsync(id, ct) > 0)
         {

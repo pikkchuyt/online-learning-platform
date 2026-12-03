@@ -84,6 +84,8 @@ curl http://localhost:5080/health
 | `Certificates__RenderDelaySeconds` | штучна тривалість генерації сертифіката (демо фонової задачі) |
 | `VideoMetadata__YouTubeOEmbedUrl`, `VideoMetadata__VimeoOEmbedUrl` | адреси oEmbed API відео-хостингів |
 | `VideoMetadata__AttemptTimeoutSeconds`, `VideoMetadata__TotalTimeoutSeconds`, `VideoMetadata__CacheMinutes` | тайм-аути та час кешування |
+| `Cors__AllowedOrigins__0`, `__1`, … | точні origin-и фронтенду, яким дозволено CORS (у Production — обов'язково) |
+| `RateLimiting__AuthPermitPerMinute` | ліміт спроб входу / refresh з однієї IP за хвилину (типово 10) |
 | `TEST_DB_CONNECTION` | (лише тести) PostgreSQL для тимчасових тестових баз |
 
 ### Документація API
@@ -122,6 +124,53 @@ dotnet format --verify-no-changes
 
 Публічні (без токена): `GET /health`, `GET /api/courses`, `GET /api/courses/{id}`, `register`, `login`, `refresh`. Усе інше вимагає автентифікації (fallback-політика).
 
+## Авторизація та безпека
+
+### Ролі й дозволи
+
+Перевірка відбувається у два кроки: **policy** на endpoint-і перевіряє, чи має роль право на дію, а **сервіс** перевіряє, чи має користувач доступ саме до цього ресурсу (чи він власник курсу або запису).
+
+| Дозвіл | Student | Teacher | Admin | Що дає |
+|---|:-:|:-:|:-:|---|
+| `enrollments.create` | ✓ | | | записатися на курс, проходити уроки й тести, замовити сертифікат |
+| `courses.create` | | ✓ | ✓ | створювати курси, уроки, тести, матеріали |
+| `courses.manage.own` | | ✓ | | змінювати/видаляти **лише власні** курси і їхній вміст, бачити записи на свої курси |
+| `courses.manage.any` | | | ✓ | керувати будь-яким курсом |
+| `progress.read.any` | | | ✓ | бачити прогрес будь-якого студента |
+| `users.manage` | | | ✓ | `GET /api/admin/users`, зміна ролі (`PUT /api/admin/users/{id}/role`) |
+
+`GET /api/auth/me/permissions` повертає дозволи поточного користувача (наприклад, щоб фронтенд показував лише доступні кнопки).
+
+- **401** означає «не відомо, хто ви»: токена немає, він недійсний, прострочений або відкликаний.
+- **403** означає «відомо, хто ви, але дія заборонена»: роль без потрібного дозволу або спроба змінити чужий курс.
+- **404 замість 403** для чернеток: неопублікований курс бачать лише його автор і адміністратор, тож інші не можуть навіть дізнатися, що він існує.
+- Власника курсу й запису на курс визначає токен (`sub`), а не тіло запиту: поля `teacherId` / `studentId` прибрано з запитів, тож видати себе за іншого користувача неможливо.
+- Зміна ролі відкликає всі refresh-токени користувача, а адміністратор не може змінити роль сам собі.
+
+### CSRF
+
+API не використовує cookie для автентифікації: токен передається лише в заголовку `Authorization`, який браузер не додає до запиту з чужого сайту автоматично. Тому класична CSRF-атака неможлива і анти-CSRF токени не потрібні. Якщо в майбутньому токен перенесуть у cookie, потрібно буде додати `SameSite=Strict` та antiforgery-токен.
+
+### CORS
+
+Політика `Frontend` дозволяє лише origin-и зі списку `Cors:AllowedOrigins` (у Development це `http://localhost:5173` і `http://localhost:3000`), методи `GET/POST/PUT/DELETE` і заголовки `Authorization`, `Content-Type`. Символ `*` і `AllowCredentials` не використовуються. Для чужого origin браузер не отримує `Access-Control-Allow-Origin` і блокує відповідь.
+
+### HTTPS
+
+- `UseHttpsRedirection` перенаправляє HTTP на HTTPS. У Production також вмикається HSTS (`max-age` 365 днів, `includeSubDomains`).
+- За reverse proxy (nginx, ingress) `UseForwardedHeaders` враховує `X-Forwarded-Proto` / `X-Forwarded-For`, тож редирект і HSTS бачать справжню схему, а rate limiting бачить IP клієнта.
+
+### Інші заходи
+
+| Загроза | Захист |
+|---|---|
+| Перебір паролів | rate limiting на `login` / `register` / `refresh`: 10 запитів за хвилину з однієї IP, далі `429` з `Retry-After` |
+| XSS / clickjacking | API повертає лише JSON і файли; заголовки `Content-Security-Policy: default-src 'none'`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`; файли віддаються як `attachment` |
+| SQL-інʼєкції | лише параметризовані запити EF Core; у пошуку екрануються `%` і `_`, тож рядок `%' OR 1=1--` шукається як звичайний текст |
+| Витік деталей | 500 без стеку викликів, лише `traceId` |
+
+Перевірка вручну: [`docs/security-checks.md`](docs/security-checks.md).
+
 ## Endpoints
 
 | Метод | Шлях | Опис |
@@ -135,7 +184,8 @@ dotnet format --verify-no-changes
 | POST / PUT / DELETE | `/api/courses[/{id}]` | створення, оновлення, видалення курсу |
 | GET / POST | `/api/courses/{courseId}/lessons` | уроки курсу / новий урок |
 | GET / PUT / DELETE | `/api/lessons/{id}` | урок |
-| GET / POST | `/api/courses/{courseId}/enrollments` | записи на курс / записати студента |
+| GET / POST | `/api/courses/{courseId}/enrollments` | записи на курс (викладач курсу, адмін) / записатися поточному студенту |
+| GET | `/api/me/enrollments` | мої записи на курси |
 | GET / DELETE | `/api/enrollments/{id}` | прогрес за записом / скасувати запис |
 | POST | `/api/enrollments/{id}/progress` | позначити урок пройденим |
 | POST | `/api/lessons/{lessonId}/quizzes` | створити тест до уроку |
@@ -148,6 +198,9 @@ dotnet format --verify-no-changes
 | GET | `/api/jobs/{id}` | стан фонової задачі |
 | GET | `/api/certificates/{id}/download` | завантажити сертифікат |
 | POST | `/api/quizzes/{id}/submit` | надіслати відповіді; складений тест зараховує урок |
+| GET | `/api/auth/me/permissions` | дозволи поточного користувача |
+| GET | `/api/admin/users` | список користувачів (адмін) |
+| PUT | `/api/admin/users/{id}/role` | змінити роль користувача (адмін) |
 
 ### Формат помилок
 
@@ -157,12 +210,14 @@ dotnet format --verify-no-changes
 |---|---|
 | 400 | невалідне тіло / параметри (`ValidationProblemDetails` зі словником `errors`) |
 | 401 | немає / недійсний / відкликаний токен, невірні облікові дані |
+| 403 | роль не має потрібного дозволу або ресурс належить іншому користувачу |
 | 404 | ресурс не знайдено |
 | 409 | конфлікт: повторний запис на курс, зайнятий порядковий номер уроку, видалення курсу зі студентами |
 | 413 | файл більший за ліміт |
 | 415 | непідтримуваний тип файла або вміст не відповідає розширенню |
 | 503 | зовнішній сервіс (відео-хостинг) недоступний або не відповів вчасно |
 | 422 | порушено бізнес-правило: запис на неопублікований курс, урок з іншого курсу, публікація курсу без уроків |
+| 429 | перевищено ліміт спроб входу (заголовок `Retry-After`) |
 | 500 | неочікувана помилка (деталі лише в журналі сервера) |
 
 ## Історія етапів
@@ -201,3 +256,13 @@ dotnet format --verify-no-changes
 - logout відкликає і access token (denylist за `jti`), і refresh token; фонове очищення прострочених записів;
 - ключ підпису — лише з user-secrets / змінних оточення, перевірка довжини на старті; Swagger UI з кнопкою Authorize;
 - 32 тести, зокрема повний цикл «вхід → оновлення → вихід».
+
+### Етап 6 — авторизація та захист API
+- RBAC на основі дозволів: ролі Student / Teacher / Admin перетворюються на набір дозволів, policy на кожному endpoint-і, окремий `PermissionAuthorizationHandler`;
+- перевірка власника ресурсу в сервісах (курси, уроки, тести, матеріали, записи, сертифікати); чернетки чужих курсів повертають 404;
+- власник береться з токена: прибрано `teacherId` / `studentId` з тіл запитів, додано `GET /api/me/enrollments`;
+- адміністрування користувачів (`/api/admin/users`), зміна ролі з відкликанням сесій;
+- чітке розмежування 401 / 403 у форматі Problem Details;
+- CORS лише для відомих фронтендів, HTTPS-редирект + HSTS, forwarded headers, заголовки безпеки;
+- rate limiting на автентифікацію (429 + `Retry-After`), екранування `%`/`_` у пошуку;
+- 48 тестів (було 32): нові перевіряють 401/403, права ролей, власника ресурсу, CORS, заголовки, ліміт спроб і пошук із SQL-символами.

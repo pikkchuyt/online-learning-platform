@@ -1,3 +1,4 @@
+using LearnHub.Application.Security;
 using LearnHub.Domain.Entities;
 using LearnHub.Domain.Enums;
 using LearnHub.Domain.Exceptions;
@@ -8,7 +9,8 @@ namespace LearnHub.Application.Enrollments;
 public interface IEnrollmentService
 {
     Task<IReadOnlyList<EnrollmentDto>> GetForCourseAsync(Guid courseId, CancellationToken ct = default);
-    Task<EnrollmentDto> EnrollAsync(Guid courseId, EnrollRequest request, CancellationToken ct = default);
+    Task<EnrollmentDto> EnrollAsync(Guid courseId, CancellationToken ct = default);
+    Task<IReadOnlyList<EnrollmentProgressDto>> GetMineAsync(CancellationToken ct = default);
     Task<EnrollmentProgressDto> GetProgressAsync(Guid enrollmentId, CancellationToken ct = default);
     Task<EnrollmentProgressDto> CompleteLessonAsync(Guid enrollmentId, CompleteLessonRequest request, CancellationToken ct = default);
     Task CancelAsync(Guid enrollmentId, CancellationToken ct = default);
@@ -19,24 +21,33 @@ public sealed class EnrollmentService(
     ICourseRepository courses,
     ILessonRepository lessons,
     IUserRepository users,
+    ICurrentUser currentUser,
     TimeProvider clock) : IEnrollmentService
 {
     public async Task<IReadOnlyList<EnrollmentDto>> GetForCourseAsync(Guid courseId, CancellationToken ct = default)
     {
-        if (!await courses.ExistsAsync(courseId, ct))
-        {
-            throw NotFoundException.For("Course", courseId);
-        }
+        var course = await courses.GetByIdAsync(courseId, ct) ?? throw NotFoundException.For("Course", courseId);
+        currentUser.EnsureVisible(course);
+        currentUser.EnsureCanManage(course); // список студентів бачить лише викладач курсу або адмін
 
         var list = await enrollments.GetForCourseAsync(courseId, ct);
         return [.. list.Select(ToDto)];
     }
 
-    public async Task<EnrollmentDto> EnrollAsync(Guid courseId, EnrollRequest request, CancellationToken ct = default)
+    public async Task<IReadOnlyList<EnrollmentProgressDto>> GetMineAsync(CancellationToken ct = default)
+    {
+        var list = await enrollments.GetForStudentAsync(currentUser.Id, ct);
+        return [.. list.Select(ToProgress)];
+    }
+
+    public async Task<EnrollmentDto> EnrollAsync(Guid courseId, CancellationToken ct = default)
     {
         var course = await courses.GetByIdAsync(courseId, ct) ?? throw NotFoundException.For("Course", courseId);
-        var student = await users.GetByIdAsync(request.StudentId, ct)
-            ?? throw NotFoundException.For("User", request.StudentId);
+        currentUser.EnsureVisible(course);
+
+        // Студент записує лише себе: Id береться з токена, а не з тіла запиту.
+        var student = await users.GetByIdAsync(currentUser.Id, ct)
+            ?? throw new UnauthorizedException("User no longer exists.");
 
         if (!course.IsPublished)
         {
@@ -70,6 +81,7 @@ public sealed class EnrollmentService(
     {
         var enrollment = await enrollments.GetWithProgressAsync(enrollmentId, ct)
             ?? throw NotFoundException.For("Enrollment", enrollmentId);
+        currentUser.EnsureCanRead(enrollment, enrollment.Course!);
         return ToProgress(enrollment);
     }
 
@@ -78,6 +90,7 @@ public sealed class EnrollmentService(
     {
         var enrollment = await enrollments.GetWithProgressAsync(enrollmentId, ct)
             ?? throw NotFoundException.For("Enrollment", enrollmentId);
+        currentUser.EnsureOwner(enrollment);
         var lesson = await lessons.GetByIdAsync(request.LessonId, ct)
             ?? throw NotFoundException.For("Lesson", request.LessonId);
 
@@ -88,8 +101,13 @@ public sealed class EnrollmentService(
 
     public async Task CancelAsync(Guid enrollmentId, CancellationToken ct = default)
     {
-        var enrollment = await enrollments.GetByIdAsync(enrollmentId, ct)
+        var enrollment = await enrollments.GetWithProgressAsync(enrollmentId, ct)
             ?? throw NotFoundException.For("Enrollment", enrollmentId);
+        if (enrollment.StudentId != currentUser.Id && !currentUser.CanManage(enrollment.Course!))
+        {
+            throw new ForbiddenException("You can cancel only your own enrollment.");
+        }
+
         enrollments.Remove(enrollment);
         await enrollments.SaveChangesAsync(ct);
     }

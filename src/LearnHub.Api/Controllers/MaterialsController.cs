@@ -1,5 +1,7 @@
 using LearnHub.Application.Materials;
+using LearnHub.Application.Security;
 
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace LearnHub.Api.Controllers;
@@ -26,6 +28,8 @@ public sealed class MaterialsController(IMaterialService materials) : Controller
     /// <response code="413">Файл завеликий.</response>
     /// <response code="415">Непідтримуваний тип або вміст не відповідає розширенню.</response>
     [HttpPost("api/lessons/{lessonId:guid}/materials")]
+    [Authorize(Policy = Permissions.CoursesCreate)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(UploadRequestLimit)]
     [RequestFormLimits(MultipartBodyLengthLimit = UploadRequestLimit)]
@@ -43,6 +47,7 @@ public sealed class MaterialsController(IMaterialService materials) : Controller
 
     /// <summary>Отримати файл матеріалу.</summary>
     [HttpGet("api/materials/{id:guid}/download")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
     [ProducesResponseType<FileStreamResult>(StatusCodes.Status200OK, "application/octet-stream")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
     public async Task<IActionResult> Download(Guid id, CancellationToken ct)
@@ -53,6 +58,8 @@ public sealed class MaterialsController(IMaterialService materials) : Controller
 
     /// <summary>Видалити матеріал (запис і файл).</summary>
     [HttpDelete("api/materials/{id:guid}")]
+    [Authorize(Policy = Permissions.CoursesCreate)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct)

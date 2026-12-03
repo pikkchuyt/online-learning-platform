@@ -14,7 +14,7 @@ namespace LearnHub.Tests;
 public sealed class MaterialsApiTests(LearnHubApiFactory factory)
 {
     private static readonly byte[] PdfBytes = [.. "%PDF-1.4\n% test material\n%%EOF"u8];
-    private readonly HttpClient _client = factory.CreateClientAsAsync().GetAwaiter().GetResult();
+    private HttpClient _client = null!; // викладач — власник курсу, створюється в SeedLessonAsync
 
     [Fact]
     public async Task UploadPdf_Returns201_StoresFile_AndDownloadReturnsSameBytes()
@@ -93,11 +93,37 @@ public sealed class MaterialsApiTests(LearnHubApiFactory factory)
         return new MultipartFormDataContent { { file, "file", fileName } };
     }
 
-    private Task<Guid> SeedLessonAsync() =>
-        factory.WithDbAsync(async db =>
-        {
-            var t = await db.UserAsync(UserRole.Teacher);
-            var c = await db.CourseAsync(t.Id, lessons: 1);
-            return c.Lessons.Single().Id;
-        });
+    [Fact]
+    public async Task Download_AllowedForEnrolledStudent_ForbiddenForOthers()
+    {
+        var lessonId = await SeedLessonAsync();
+        var dto = await (await _client.PostAsync($"/api/lessons/{lessonId}/materials", Form("lecture.pdf", PdfBytes, "application/pdf")))
+            .Content.ReadFromJsonAsync<MaterialDto>();
+        var courseId = await factory.WithDbAsync(db => db.Lessons.Where(l => l.Id == lessonId).Select(l => l.CourseId).SingleAsync());
+        var enrolled = await factory.CreateClientAsAsync(UserRole.Student);
+        (await enrolled.PostAsync($"/api/courses/{courseId}/enrollments", null)).EnsureSuccessStatusCode();
+        var notEnrolled = await factory.CreateClientAsAsync(UserRole.Student);
+
+        Assert.Equal(HttpStatusCode.OK, (await enrolled.GetAsync(dto!.DownloadUrl)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await notEnrolled.GetAsync(dto.DownloadUrl)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await factory.CreateClient().GetAsync(dto.DownloadUrl)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Upload_ByStudent_Returns403()
+    {
+        var lessonId = await SeedLessonAsync();
+        var student = await factory.CreateClientAsAsync(UserRole.Student);
+
+        var response = await student.PostAsync($"/api/lessons/{lessonId}/materials", Form("x.pdf", PdfBytes, "application/pdf"));
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    private async Task<Guid> SeedLessonAsync()
+    {
+        var (teacher, client) = await factory.CreateUserClientAsync(UserRole.Teacher);
+        _client = client;
+        return await factory.WithDbAsync(async db => (await db.CourseAsync(teacher.Id, lessons: 1)).Lessons.Single().Id);
+    }
 }
