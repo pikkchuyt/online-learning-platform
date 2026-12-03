@@ -12,6 +12,7 @@ public sealed class EnrollmentRepository(AppDbContext db) : IEnrollmentRepositor
 
     public Task<Enrollment?> GetWithProgressAsync(Guid id, CancellationToken ct = default) =>
         db.Enrollments
+            .Include(e => e.Student)
             .Include(e => e.Course).ThenInclude(c => c!.Lessons)
             .Include(e => e.Progress).ThenInclude(p => p.Lesson)
             .AsSplitQuery()

@@ -1,0 +1,70 @@
+                                                                        QUERY PLAN                                                                         
+-----------------------------------------------------------------------------------------------------------------------------------------------------------
+ Nested Loop  (cost=7685.19..7982.97 rows=20 width=494) (actual time=17.454..20.294 rows=20 loops=1)
+   Buffers: shared hit=5027
+   ->  Limit  (cost=7685.04..7687.38 rows=20 width=68) (actual time=17.351..20.025 rows=20 loops=1)
+         Buffers: shared hit=4965
+         ->  Gather Merge  (cost=7685.04..10187.72 rows=21450 width=68) (actual time=17.350..20.021 rows=20 loops=1)
+               Workers Planned: 2
+               Workers Launched: 2
+               Buffers: shared hit=4965
+               ->  Sort  (cost=6685.02..6711.83 rows=10725 width=68) (actual time=15.093..15.095 rows=16 loops=3)
+                     Sort Key: c."CreatedAt" DESC, c."Id"
+                     Sort Method: top-N heapsort  Memory: 28kB
+                     Buffers: shared hit=4965
+                     Worker 0:  Sort Method: top-N heapsort  Memory: 29kB
+                     Worker 1:  Sort Method: top-N heapsort  Memory: 28kB
+                     ->  Parallel Seq Scan on courses c  (cost=0.00..6399.63 rows=10725 width=68) (actual time=0.013..12.900 rows=8688 loops=3)
+                           Filter: ("IsPublished" AND (("Category")::text = 'programming'::text))
+                           Rows Removed by Filter: 91320
+                           Buffers: shared hit=4837
+   ->  Memoize  (cost=0.15..2.57 rows=1 width=434) (actual time=0.003..0.003 rows=1 loops=20)
+         Cache Key: c."TeacherId"
+         Cache Mode: logical
+         Hits: 19  Misses: 1  Evictions: 0  Overflows: 0  Memory Usage: 1kB
+         Buffers: shared hit=2
+         ->  Index Scan using "PK_users" on users u  (cost=0.14..2.56 rows=1 width=434) (actual time=0.057..0.057 rows=1 loops=1)
+               Index Cond: ("Id" = c."TeacherId")
+               Buffers: shared hit=2
+   SubPlan 1
+     ->  Aggregate  (cost=3.06..3.07 rows=1 width=4) (actual time=0.007..0.007 rows=1 loops=20)
+           Buffers: shared hit=40
+           ->  Seq Scan on lessons l  (cost=0.00..3.05 rows=4 width=0) (actual time=0.007..0.007 rows=0 loops=20)
+                 Filter: (c."Id" = "CourseId")
+                 Rows Removed by Filter: 89
+                 Buffers: shared hit=40
+   SubPlan 2
+     ->  Aggregate  (cost=11.29..11.30 rows=1 width=4) (actual time=0.002..0.002 rows=1 loops=20)
+           Buffers: shared hit=20
+           ->  Bitmap Heap Scan on enrollments e  (cost=4.17..11.28 rows=3 width=0) (actual time=0.001..0.001 rows=0 loops=20)
+                 Recheck Cond: (c."Id" = "CourseId")
+                 Buffers: shared hit=20
+                 ->  Bitmap Index Scan on "IX_enrollments_CourseId_StudentId"  (cost=0.00..4.17 rows=3 width=0) (actual time=0.001..0.001 rows=0 loops=20)
+                       Index Cond: ("CourseId" = c."Id")
+                       Buffers: shared hit=20
+ Planning:
+   Buffers: shared hit=280
+ Planning Time: 0.755 ms
+ Execution Time: 20.411 ms
+(46 rows)
+
+                                                               QUERY PLAN                                                                
+-----------------------------------------------------------------------------------------------------------------------------------------
+ Finalize Aggregate  (cost=7426.66..7426.67 rows=1 width=4) (actual time=16.218..19.180 rows=1 loops=1)
+   Buffers: shared hit=4837
+   ->  Gather  (cost=7426.44..7426.65 rows=2 width=8) (actual time=16.139..19.173 rows=3 loops=1)
+         Workers Planned: 2
+         Workers Launched: 2
+         Buffers: shared hit=4837
+         ->  Partial Aggregate  (cost=6426.44..6426.45 rows=1 width=8) (actual time=14.130..14.131 rows=1 loops=3)
+               Buffers: shared hit=4837
+               ->  Parallel Seq Scan on courses c  (cost=0.00..6399.63 rows=10725 width=0) (actual time=0.011..13.460 rows=8688 loops=3)
+                     Filter: ("IsPublished" AND (("Category")::text = 'programming'::text))
+                     Rows Removed by Filter: 91320
+                     Buffers: shared hit=4837
+ Planning:
+   Buffers: shared hit=3
+ Planning Time: 0.070 ms
+ Execution Time: 19.203 ms
+(16 rows)
+
