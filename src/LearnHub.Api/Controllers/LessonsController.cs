@@ -1,6 +1,8 @@
 using LearnHub.Application.Lessons;
+using LearnHub.Application.Security;
 using LearnHub.Application.Videos;
 
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace LearnHub.Api.Controllers;
@@ -26,6 +28,7 @@ public sealed class LessonsController(ILessonService lessons, IVideoInfoService 
     /// <summary>Уроки курсу в порядку проходження.</summary>
     /// <response code="404">Курсу не існує.</response>
     [HttpGet("api/courses/{courseId:guid}/lessons")]
+    [AllowAnonymous]
     [ProducesResponseType<IReadOnlyList<LessonDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
     public async Task<ActionResult<IReadOnlyList<LessonDto>>> GetByCourse(Guid courseId, CancellationToken ct) =>
@@ -41,6 +44,8 @@ public sealed class LessonsController(ILessonService lessons, IVideoInfoService 
     /// <summary>Додати урок. Якщо order не задано — урок стає останнім.</summary>
     /// <response code="409">Урок із таким порядковим номером уже є.</response>
     [HttpPost("api/courses/{courseId:guid}/lessons")]
+    [Authorize(Policy = Permissions.CoursesCreate)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
     [ProducesResponseType<LessonDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
@@ -53,6 +58,8 @@ public sealed class LessonsController(ILessonService lessons, IVideoInfoService 
 
     /// <summary>Оновити урок.</summary>
     [HttpPut("api/lessons/{id:guid}")]
+    [Authorize(Policy = Permissions.CoursesCreate)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
     [ProducesResponseType<LessonDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
@@ -62,6 +69,8 @@ public sealed class LessonsController(ILessonService lessons, IVideoInfoService 
 
     /// <summary>Видалити урок разом із тестами й матеріалами.</summary>
     [HttpDelete("api/lessons/{id:guid}")]
+    [Authorize(Policy = Permissions.CoursesCreate)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct)

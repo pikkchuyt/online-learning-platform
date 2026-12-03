@@ -13,7 +13,7 @@ namespace LearnHub.Tests;
 [Collection(ApiCollection.Name)]
 public sealed class CertificatesApiTests(LearnHubApiFactory factory)
 {
-    private readonly HttpClient _client = factory.CreateClientAsAsync().GetAwaiter().GetResult();
+    private readonly HttpClient _client = factory.CreateClientAsAsync(UserRole.Student).GetAwaiter().GetResult();
 
     [Fact]
     public async Task RequestCertificate_Returns202Immediately_AndBackgroundWorkerCompletesJob()
@@ -38,16 +38,9 @@ public sealed class CertificatesApiTests(LearnHubApiFactory factory)
     [Fact]
     public async Task RequestCertificate_ForUnfinishedCourse_Returns422_AndCreatesNoJob()
     {
-        var enrollmentId = await factory.WithDbAsync(async db =>
-        {
-            var t = await db.UserAsync(UserRole.Teacher);
-            var s = await db.UserAsync(UserRole.Student);
-            var c = await db.CourseAsync(t.Id);
-            var e = new Domain.Entities.Enrollment { Id = Guid.NewGuid(), CourseId = c.Id, StudentId = s.Id, EnrolledAt = DateTime.UtcNow };
-            db.Enrollments.Add(e);
-            await db.SaveChangesAsync();
-            return e.Id;
-        });
+        var courseId = await factory.WithDbAsync(async db => (await db.CourseAsync((await db.UserAsync(UserRole.Teacher)).Id)).Id);
+        var enrollmentId = (await (await _client.PostAsync($"/api/courses/{courseId}/enrollments", null))
+            .Content.ReadFromJsonAsync<EnrollmentDto>())!.Id;
 
         var response = await _client.PostAsync($"/api/enrollments/{enrollmentId}/certificate", null);
 
@@ -73,14 +66,12 @@ public sealed class CertificatesApiTests(LearnHubApiFactory factory)
 
     private async Task<Guid> CompletedEnrollmentAsync()
     {
-        var (courseId, studentId, lessonIds) = await factory.WithDbAsync(async db =>
+        var (courseId, lessonIds) = await factory.WithDbAsync(async db =>
         {
-            var t = await db.UserAsync(UserRole.Teacher);
-            var s = await db.UserAsync(UserRole.Student);
-            var c = await db.CourseAsync(t.Id, lessons: 2);
-            return (c.Id, s.Id, c.Lessons.Select(l => l.Id).ToList());
+            var c = await db.CourseAsync((await db.UserAsync(UserRole.Teacher)).Id, lessons: 2);
+            return (c.Id, c.Lessons.Select(l => l.Id).ToList());
         });
-        var enrollment = await (await _client.PostAsJsonAsync($"/api/courses/{courseId}/enrollments", new EnrollRequest(studentId)))
+        var enrollment = await (await _client.PostAsync($"/api/courses/{courseId}/enrollments", null))
             .Content.ReadFromJsonAsync<EnrollmentDto>();
         foreach (var lessonId in lessonIds)
         {

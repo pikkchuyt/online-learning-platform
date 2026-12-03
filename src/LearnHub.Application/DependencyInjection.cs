@@ -5,6 +5,7 @@ using LearnHub.Application.Enrollments;
 using LearnHub.Application.Lessons;
 using LearnHub.Application.Materials;
 using LearnHub.Application.Quizzes;
+using LearnHub.Application.Users;
 using LearnHub.Application.Videos;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -24,6 +25,7 @@ public static class DependencyInjection
         services.AddScoped<ICertificateService, CertificateService>();
         services.AddScoped<IVideoInfoService, VideoInfoService>();
         services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<IUserAdminService, UserAdminService>();
         return services;
     }
 }

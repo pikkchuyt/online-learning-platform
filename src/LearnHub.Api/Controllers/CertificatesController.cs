@@ -1,6 +1,8 @@
 using LearnHub.Application.Certificates;
 using LearnHub.Application.Jobs;
+using LearnHub.Application.Security;
 
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace LearnHub.Api.Controllers;
@@ -15,6 +17,8 @@ public sealed class CertificatesController(ICertificateService certificates) : C
     /// <response code="409">Сертифікат уже видано.</response>
     /// <response code="422">Курс ще не завершено.</response>
     [HttpPost("api/enrollments/{enrollmentId:guid}/certificate")]
+    [Authorize(Policy = Permissions.Enroll)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
     [ProducesResponseType<JobDto>(StatusCodes.Status202Accepted)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]

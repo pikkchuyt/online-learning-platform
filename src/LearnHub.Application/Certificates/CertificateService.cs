@@ -4,6 +4,7 @@ using System.Text;
 
 using LearnHub.Application.Jobs;
 using LearnHub.Application.Materials;
+using LearnHub.Application.Security;
 using LearnHub.Domain.Entities;
 using LearnHub.Domain.Enums;
 using LearnHub.Domain.Exceptions;
@@ -40,6 +41,7 @@ public sealed class CertificateService(
     IEnrollmentRepository enrollments,
     ICertificateRepository certificates,
     IFileStorage storage,
+    ICurrentUser currentUser,
     IOptions<CertificateOptions> options,
     TimeProvider clock) : ICertificateService
 {
@@ -47,6 +49,7 @@ public sealed class CertificateService(
     {
         var enrollment = await enrollments.GetByIdAsync(enrollmentId, ct)
             ?? throw NotFoundException.For("Enrollment", enrollmentId);
+        currentUser.EnsureOwner(enrollment);
         if (enrollment.Status != EnrollmentStatus.Completed)
         {
             throw new BusinessRuleException("Certificate is available only for completed courses.");
@@ -77,13 +80,18 @@ public sealed class CertificateService(
         return ToDto(job);
     }
 
-    public async Task<JobDto> GetJobAsync(Guid jobId, CancellationToken ct = default) =>
-        ToDto(await jobs.GetByIdAsync(jobId, ct) ?? throw NotFoundException.For("Job", jobId));
+    public async Task<JobDto> GetJobAsync(Guid jobId, CancellationToken ct = default)
+    {
+        var job = await jobs.GetByIdAsync(jobId, ct) ?? throw NotFoundException.For("Job", jobId);
+        await EnsureCanReadAsync(job.TargetId, ct);
+        return ToDto(job);
+    }
 
     public async Task<CertificateFile> DownloadAsync(Guid certificateId, CancellationToken ct = default)
     {
         var cert = await certificates.GetByIdAsync(certificateId, ct)
             ?? throw NotFoundException.For("Certificate", certificateId);
+        await EnsureCanReadAsync(cert.EnrollmentId, ct);
         var stream = storage.OpenRead(cert.StoredFileName)
             ?? throw new NotFoundException("Certificate file is missing.");
         return new CertificateFile(stream, $"certificate-{cert.Number}.html");
@@ -136,6 +144,13 @@ public sealed class CertificateService(
             job.CompletedAt = clock.GetUtcNow().UtcDateTime;
             await jobs.SaveChangesAsync(CancellationToken.None);
         }
+    }
+
+    private async Task EnsureCanReadAsync(Guid enrollmentId, CancellationToken ct)
+    {
+        var enrollment = await enrollments.GetWithProgressAsync(enrollmentId, ct)
+            ?? throw NotFoundException.For("Enrollment", enrollmentId);
+        currentUser.EnsureCanRead(enrollment, enrollment.Course!);
     }
 
     private static string RenderHtml(Enrollment e, Certificate c)

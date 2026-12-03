@@ -1,4 +1,5 @@
 using LearnHub.Application.Enrollments;
+using LearnHub.Application.Security;
 using LearnHub.Domain.Entities;
 using LearnHub.Domain.Exceptions;
 using LearnHub.Domain.Interfaces;
@@ -17,14 +18,23 @@ public sealed class QuizService(
     IQuizRepository quizzes,
     ILessonRepository lessons,
     IEnrollmentRepository enrollments,
+    ICourseRepository courses,
+    ICurrentUser currentUser,
     TimeProvider clock) : IQuizService
 {
-    public async Task<QuizDto> GetAsync(Guid id, CancellationToken ct = default) =>
-        ToDto(await quizzes.GetWithQuestionsAsync(id, ct) ?? throw NotFoundException.For("Quiz", id));
+    public async Task<QuizDto> GetAsync(Guid id, CancellationToken ct = default)
+    {
+        var quiz = await quizzes.GetWithQuestionsAsync(id, ct) ?? throw NotFoundException.For("Quiz", id);
+        currentUser.EnsureVisible(await LoadCourseAsync(quiz.Lesson!.CourseId, ct));
+        return ToDto(quiz);
+    }
 
     public async Task<QuizDto> CreateAsync(Guid lessonId, CreateQuizRequest request, CancellationToken ct = default)
     {
-        _ = await lessons.GetByIdAsync(lessonId, ct) ?? throw NotFoundException.For("Lesson", lessonId);
+        var lesson = await lessons.GetByIdAsync(lessonId, ct) ?? throw NotFoundException.For("Lesson", lessonId);
+        var course = await LoadCourseAsync(lesson.CourseId, ct);
+        currentUser.EnsureVisible(course);
+        currentUser.EnsureCanManage(course);
 
         for (var i = 0; i < request.Questions.Count; i++)
         {
@@ -58,6 +68,7 @@ public sealed class QuizService(
     public async Task DeleteAsync(Guid id, CancellationToken ct = default)
     {
         var quiz = await quizzes.GetWithQuestionsAsync(id, ct) ?? throw NotFoundException.For("Quiz", id);
+        currentUser.EnsureCanManage(await LoadCourseAsync(quiz.Lesson!.CourseId, ct));
         quizzes.Remove(quiz);
         await quizzes.SaveChangesAsync(ct);
     }
@@ -67,6 +78,7 @@ public sealed class QuizService(
         var quiz = await quizzes.GetWithQuestionsAsync(quizId, ct) ?? throw NotFoundException.For("Quiz", quizId);
         var enrollment = await enrollments.GetWithProgressAsync(request.EnrollmentId, ct)
             ?? throw NotFoundException.For("Enrollment", request.EnrollmentId);
+        currentUser.EnsureOwner(enrollment);
 
         var questions = quiz.Questions.OrderBy(q => q.Position).ToList();
         if (request.Answers.Count != questions.Count)
@@ -86,6 +98,9 @@ public sealed class QuizService(
 
         return new QuizResultDto(correct, questions.Count, score, passed);
     }
+
+    private async Task<Domain.Entities.Course> LoadCourseAsync(Guid courseId, CancellationToken ct) =>
+        await courses.GetByIdAsync(courseId, ct) ?? throw NotFoundException.For("Course", courseId);
 
     private static QuizDto ToDto(Quiz q) => new(
         q.Id,

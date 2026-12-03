@@ -32,6 +32,7 @@ public sealed partial class ExceptionHandlingMiddleware(
         {
             NotFoundException => (StatusCodes.Status404NotFound, "Resource not found"),
             UnauthorizedException => (StatusCodes.Status401Unauthorized, "Unauthorized"),
+            ForbiddenException => (StatusCodes.Status403Forbidden, "Forbidden"),
             ConflictException => (StatusCodes.Status409Conflict, "Resource conflict"),
             BusinessRuleException => (StatusCodes.Status422UnprocessableEntity, "Business rule violation"),
             FileTooLargeException => (StatusCodes.Status413PayloadTooLarge, "File too large"),
@@ -77,6 +78,7 @@ public sealed partial class ExceptionHandlingMiddleware(
         409 => "https://tools.ietf.org/html/rfc9110#section-15.5.10",
         413 => "https://tools.ietf.org/html/rfc9110#section-15.5.14",
         415 => "https://tools.ietf.org/html/rfc9110#section-15.5.16",
+        429 => "https://tools.ietf.org/html/rfc6585#section-4",
         503 => "https://tools.ietf.org/html/rfc9110#section-15.6.4",
         422 => "https://tools.ietf.org/html/rfc9110#section-15.5.21",
         _ => "https://tools.ietf.org/html/rfc9110#section-15.6.1",

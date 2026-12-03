@@ -1,5 +1,6 @@
 using System.IdentityModel.Tokens.Jwt;
 
+using LearnHub.Application.Security;
 using LearnHub.Domain.Interfaces;
 using LearnHub.Infrastructure.Auth;
 
@@ -52,8 +53,18 @@ public static class AuthenticationSetup
             });
 
         // За замовчуванням усе вимагає автентифікації; публічні endpoint-и позначені [AllowAnonymous].
-        services.AddAuthorizationBuilder()
+        var authorization = services.AddAuthorizationBuilder()
             .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+
+        // RBAC: одна policy на кожен дозвіл; роль → дозволи визначає Permissions.ForRole.
+        foreach (var permission in Permissions.All)
+        {
+            authorization.AddPolicy(permission, p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(permission)));
+        }
+
+        services.AddSingleton<IAuthorizationHandler, PermissionHandler>();
+        services.AddHttpContextAccessor();
+        services.AddScoped<ICurrentUser, CurrentUser>();
 
         return services;
     }

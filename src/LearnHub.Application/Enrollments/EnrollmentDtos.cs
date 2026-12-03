@@ -2,8 +2,6 @@ using System.ComponentModel.DataAnnotations;
 
 namespace LearnHub.Application.Enrollments;
 
-public sealed record EnrollRequest([Required] Guid StudentId);
-
 public sealed record CompleteLessonRequest([Required] Guid LessonId);
 
 public sealed record EnrollmentDto(
