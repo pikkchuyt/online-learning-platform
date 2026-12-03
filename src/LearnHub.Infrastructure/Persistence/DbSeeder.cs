@@ -25,19 +25,43 @@ public static class DbSeeder
             new User { Id = TeacherId, Email = "teacher@learnhub.local", FullName = "Іван Викладач", Role = UserRole.Teacher, CreatedAt = now },
             new User { Id = StudentId, Email = "student@learnhub.local", FullName = "Олена Студентка", Role = UserRole.Student, CreatedAt = now });
 
-        var course = new Course
+        var teacher2 = new User { Id = Guid.NewGuid(), Email = "teacher2@learnhub.local", FullName = "Марія Методистка", Role = UserRole.Teacher, CreatedAt = now };
+        db.Users.Add(teacher2);
+
+        var students = Enumerable.Range(1, 5)
+            .Select(i => new User { Id = Guid.NewGuid(), Email = $"student{i}@learnhub.local", FullName = $"Студент {i}", Role = UserRole.Student, CreatedAt = now })
+            .ToList();
+        db.Users.AddRange(students);
+
+        string[] categories = ["programming", "databases", "design", "math"];
+        for (var i = 1; i <= 24; i++)
         {
-            Id = Guid.NewGuid(),
-            Title = "Основи C#",
-            Description = "Вступний курс з мови C# та платформи .NET",
-            Category = "programming",
-            IsPublished = true,
-            TeacherId = TeacherId,
-            CreatedAt = now,
-        };
-        course.Lessons.Add(new Lesson { Id = Guid.NewGuid(), Title = "Змінні та типи", Content = "Типи значень і посилань.", Order = 1, CreatedAt = now });
-        course.Lessons.Add(new Lesson { Id = Guid.NewGuid(), Title = "Умови та цикли", Content = "if, switch, for, foreach.", Order = 2, CreatedAt = now });
-        db.Courses.Add(course);
+            var course = new Course
+            {
+                Id = Guid.NewGuid(),
+                Title = i == 1 ? "Основи C#" : $"Курс №{i:00}",
+                Description = $"Демонстраційний курс {i}",
+                Category = categories[i % categories.Length],
+                IsPublished = i % 5 != 0,
+                TeacherId = i % 2 == 0 ? TeacherId : teacher2.Id,
+                CreatedAt = now.AddDays(-i),
+            };
+
+            for (var order = 1; order <= 2 + (i % 4); order++)
+            {
+                course.Lessons.Add(new Lesson { Id = Guid.NewGuid(), Title = $"Урок {order}", Content = $"Матеріал уроку {order}.", Order = order, CreatedAt = now });
+            }
+
+            if (course.IsPublished)
+            {
+                foreach (var st in students.Take(i % 6))
+                {
+                    course.Enrollments.Add(new Enrollment { Id = Guid.NewGuid(), StudentId = st.Id, EnrolledAt = now });
+                }
+            }
+
+            db.Courses.Add(course);
+        }
 
         await db.SaveChangesAsync(ct);
     }

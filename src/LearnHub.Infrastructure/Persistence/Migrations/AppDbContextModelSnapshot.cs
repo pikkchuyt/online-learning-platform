@@ -26,7 +26,6 @@ namespace LearnHub.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("LearnHub.Domain.Entities.Course", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<string>("Category")
@@ -63,7 +62,6 @@ namespace LearnHub.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("LearnHub.Domain.Entities.Enrollment", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("CourseId")
@@ -93,7 +91,6 @@ namespace LearnHub.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("LearnHub.Domain.Entities.Lesson", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<string>("Content")
@@ -129,7 +126,6 @@ namespace LearnHub.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("LearnHub.Domain.Entities.LessonProgress", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<DateTime>("CompletedAt")
@@ -157,7 +153,6 @@ namespace LearnHub.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("LearnHub.Domain.Entities.Quiz", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("LessonId")
@@ -181,7 +176,6 @@ namespace LearnHub.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("LearnHub.Domain.Entities.QuizQuestion", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<int>("CorrectOptionIndex")
@@ -190,6 +184,9 @@ namespace LearnHub.Infrastructure.Persistence.Migrations
                     b.PrimitiveCollection<List<string>>("Options")
                         .IsRequired()
                         .HasColumnType("text[]");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
 
                     b.Property<Guid>("QuizId")
                         .HasColumnType("uuid");
@@ -209,7 +206,6 @@ namespace LearnHub.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("LearnHub.Domain.Entities.User", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<DateTime>("CreatedAt")

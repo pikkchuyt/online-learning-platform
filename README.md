@@ -73,9 +73,29 @@ dotnet format --verify-no-changes
 | Метод | Шлях | Опис |
 |---|---|---|
 | GET | `/health` | стан застосунку й підключення до БД (200 / 503) |
-| GET | `/api/courses` | список курсів |
-| GET | `/api/courses/{id}` | курс за id |
-| POST | `/api/courses` | створити курс |
+| GET | `/api/courses` | список курсів: `search`, `category`, `teacherId`, `isPublished`, `sortBy=title\|createdAt\|students`, `order=asc\|desc`, `page`, `pageSize` (1–100) |
+| GET | `/api/courses/{id}` | курс із викладачем і переліком уроків |
+| POST / PUT / DELETE | `/api/courses[/{id}]` | створення, оновлення, видалення курсу |
+| GET / POST | `/api/courses/{courseId}/lessons` | уроки курсу / новий урок |
+| GET / PUT / DELETE | `/api/lessons/{id}` | урок |
+| GET / POST | `/api/courses/{courseId}/enrollments` | записи на курс / записати студента |
+| GET / DELETE | `/api/enrollments/{id}` | прогрес за записом / скасувати запис |
+| POST | `/api/enrollments/{id}/progress` | позначити урок пройденим |
+| POST | `/api/lessons/{lessonId}/quizzes` | створити тест до уроку |
+| GET / DELETE | `/api/quizzes/{id}` | тест (без правильних відповідей) |
+| POST | `/api/quizzes/{id}/submit` | надіслати відповіді; складений тест зараховує урок |
+
+### Формат помилок
+
+Усі помилки повертаються як `application/problem+json` (RFC 7807 / RFC 9457) з `traceId`, без стеку викликів.
+
+| Код | Коли |
+|---|---|
+| 400 | невалідне тіло / параметри (`ValidationProblemDetails` зі словником `errors`) |
+| 404 | ресурс не знайдено |
+| 409 | конфлікт: повторний запис на курс, зайнятий порядковий номер уроку, видалення курсу зі студентами |
+| 422 | порушено бізнес-правило: запис на неопублікований курс, урок з іншого курсу, публікація курсу без уроків |
+| 500 | неочікувана помилка (деталі лише в журналі сервера) |
 
 ## Історія етапів
 
@@ -85,3 +105,10 @@ dotnet format --verify-no-changes
 - доменна модель із 7 сутностей, ER-діаграма;
 - EF Core + PostgreSQL, перша міграція `InitialCreate`;
 - репозиторний і сервісний шари, `GET /health` з перевіркою БД.
+
+### Етап 2 — CRUD, зв'язки, обробка помилок
+- повний CRUD для курсів, уроків і тестів; записи на курс і фіксація прогресу;
+- зв'язки один-до-багатьох (викладач → курси, курс → уроки, курс → записи, запис → прогрес), вкладені дані в `GET /api/courses/{id}`;
+- виявлено N+1 у списку курсів (62 SQL-запити на сторінку з 20 курсів) і усунуто проєкцією (2 запити); `Include` / `AsSplitQuery` там, де потрібні сутності;
+- пагінація, фільтрація, сортування для `/api/courses`;
+- DataAnnotations + `IValidatableObject`, глобальний `ExceptionHandlingMiddleware` → Problem Details, коди 400/404/409/422/500.
