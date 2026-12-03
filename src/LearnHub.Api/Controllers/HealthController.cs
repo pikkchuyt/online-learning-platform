@@ -1,0 +1,26 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+
+namespace LearnHub.Api.Controllers;
+
+/// <summary>Службовий endpoint перевірки стану застосунку та БД.</summary>
+[ApiController]
+[Route("health")]
+public sealed class HealthController(HealthCheckService healthChecks, TimeProvider clock) : ControllerBase
+{
+    [HttpGet]
+    public async Task<IActionResult> Get(CancellationToken ct)
+    {
+        var report = await healthChecks.CheckHealthAsync(ct);
+        var body = new
+        {
+            status = report.Status.ToString(),
+            timestampUtc = clock.GetUtcNow(),
+            checks = report.Entries.ToDictionary(e => e.Key, e => e.Value.Status.ToString()),
+        };
+
+        return report.Status == HealthStatus.Healthy
+            ? Ok(body)
+            : StatusCode(StatusCodes.Status503ServiceUnavailable, body);
+    }
+}
