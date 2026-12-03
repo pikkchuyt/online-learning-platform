@@ -38,7 +38,7 @@ public sealed partial class ExceptionHandlingMiddleware(
             FileTooLargeException => (StatusCodes.Status413PayloadTooLarge, "File too large"),
             UnsupportedFileException => (StatusCodes.Status415UnsupportedMediaType, "Unsupported file"),
             ExternalServiceException => (StatusCodes.Status503ServiceUnavailable, "External service unavailable"),
-            BadHttpRequestException bad => (bad.StatusCode, "Bad request"),
+            BadHttpRequestException bad => (bad.StatusCode, bad.StatusCode == StatusCodes.Status413PayloadTooLarge ? "Request body too large" : "Bad request"),
             OperationCanceledException when context.RequestAborted.IsCancellationRequested => (499, "Client closed request"),
             _ => (StatusCodes.Status500InternalServerError, "An unexpected error occurred"),
         };

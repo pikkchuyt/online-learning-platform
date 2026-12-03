@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="uk">
+<meta charset="utf-8">
+<title>LearnHub — демо-фронтенд</title>
+<body style="font-family:system-ui;max-width:640px;margin:40px auto">
+<h2>LearnHub — демо-фронтенд (http://localhost:5173)</h2>
+<p><a id="login" href="#">Увійти через GitHub</a></p>
+<pre id="out" style="background:#f6f8fa;padding:12px;white-space:pre-wrap"></pre>
+<script>
+  // Мінімальний клієнт: старт входу, обмін одноразового коду на токени (через CORS) і запит профілю.
+  const api = "http://localhost:5080";
+  const out = document.getElementById("out");
+  const show = (label, data) => out.textContent += label + "\n" + JSON.stringify(data, null, 2) + "\n\n";
+  document.getElementById("login").href =
+    api + "/api/auth/external/github?returnUrl=" + encodeURIComponent(location.origin + location.pathname);
+
+  const params = new URLSearchParams(location.search);
+  if (params.get("error")) show("Помилка входу", { error: params.get("error") });
+  const code = params.get("code");
+  if (code) {
+    history.replaceState(null, "", location.pathname); // прибрати код з адресного рядка
+    (async () => {
+      show("1. Одноразовий код від API", { code: code.slice(0, 8) + "…" });
+      const r = await fetch(api + "/api/auth/external/exchange", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code })
+      });
+      const tokens = await r.json();
+      show("2. POST /api/auth/external/exchange → " + r.status, {
+        tokenType: tokens.tokenType, expiresIn: tokens.expiresIn,
+        accessToken: tokens.accessToken && tokens.accessToken.slice(0, 24) + "…"
+      });
+      if (!r.ok) return;
+      const me = await fetch(api + "/api/auth/me", { headers: { Authorization: "Bearer " + tokens.accessToken } });
+      show("3. GET /api/auth/me → " + me.status, await me.json());
+      const again = await fetch(api + "/api/auth/external/exchange", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code })
+      });
+      show("4. Повторний обмін того самого коду → " + again.status, (await again.json()).detail);
+    })();
+  }
+</script>
+</body>
+</html>

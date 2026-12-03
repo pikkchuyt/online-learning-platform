@@ -30,7 +30,7 @@ public static class AuthenticationSetup
                     ValidateAudience = true,
                     ValidAudience = o.Audience,
                     ValidateIssuerSigningKey = true,
-                    IssuerSigningKey = JwtTokenService.CreateKey(o.SigningKey),
+                    IssuerSigningKeys = [JwtTokenService.CreateKey(o.SigningKey), .. o.PreviousSigningKeys.Select(JwtTokenService.CreateKey)],
                     ValidAlgorithms = [SecurityAlgorithms.HmacSha256], // "alg":"none" та інші — відхиляються
                     ValidateLifetime = true,
                     ClockSkew = TimeSpan.FromSeconds(30),

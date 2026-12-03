@@ -5,8 +5,10 @@ using LearnHub.Domain.Entities;
 using LearnHub.Domain.Enums;
 using LearnHub.Infrastructure.Persistence;
 
+using Microsoft.AspNetCore.Authentication.OAuth;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -31,6 +33,9 @@ public sealed class LearnHubApiFactory : WebApplicationFactory<Program>, IAsyncL
     public string ConnectionString { get; private set; } = string.Empty;
 
     public string StorageRoot => _storageRoot;
+
+    /// <summary>Підмінений GitHub для тестів OAuth.</summary>
+    public FakeGitHub GitHub { get; } = new();
 
     public async Task InitializeAsync()
     {
@@ -64,6 +69,14 @@ public sealed class LearnHubApiFactory : WebApplicationFactory<Program>, IAsyncL
         builder.UseSetting("Jwt:SigningKey", "integration-tests-signing-key-0123456789abcdef");
         builder.UseSetting("Cors:AllowedOrigins:0", "http://localhost:5173");
         builder.UseSetting("RateLimiting:AuthPermitPerMinute", "1000");
+        builder.UseSetting("Authentication:GitHub:ClientId", FakeGitHub.ClientId);
+        builder.UseSetting("Authentication:GitHub:ClientSecret", FakeGitHub.ClientSecret);
+        builder.UseSetting("Authentication:GitHub:AuthorizationEndpoint", "https://github.test/login/oauth/authorize");
+        builder.UseSetting("Authentication:GitHub:TokenEndpoint", "https://github.test/login/oauth/access_token");
+        builder.UseSetting("Authentication:GitHub:UserInformationEndpoint", "https://api.github.test/user");
+        builder.UseSetting("Authentication:GitHub:UserEmailsEndpoint", "https://api.github.test/user/emails");
+        builder.ConfigureTestServices(services =>
+            services.Configure<OAuthOptions>("GitHub", o => o.BackchannelHttpHandler = GitHub));
     }
 
     public new async Task DisposeAsync()

@@ -10,11 +10,15 @@ public class User
     public string FullName { get; set; } = string.Empty;
     public UserRole Role { get; set; } = UserRole.Student;
 
-    /// <summary>bcrypt-хеш пароля. Пароль у відкритому вигляді ніде не зберігається.</summary>
+    /// <summary>
+    /// bcrypt-хеш пароля. Пароль у відкритому вигляді ніде не зберігається.
+    /// null — обліковий запис створено через зовнішнього провайдера, вхід за паролем неможливий.
+    /// </summary>
     public string? PasswordHash { get; set; }
 
     public DateTime CreatedAt { get; set; }
 
     public ICollection<Course> TaughtCourses { get; set; } = [];
     public ICollection<Enrollment> Enrollments { get; set; } = [];
+    public ICollection<ExternalLogin> ExternalLogins { get; set; } = [];
 }
