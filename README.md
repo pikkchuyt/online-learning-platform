@@ -84,6 +84,9 @@ curl http://localhost:5080/health
 | `Certificates__RenderDelaySeconds` | штучна тривалість генерації сертифіката (демо фонової задачі) |
 | `VideoMetadata__YouTubeOEmbedUrl`, `VideoMetadata__VimeoOEmbedUrl` | адреси oEmbed API відео-хостингів |
 | `VideoMetadata__AttemptTimeoutSeconds`, `VideoMetadata__TotalTimeoutSeconds`, `VideoMetadata__CacheMinutes` | тайм-аути та час кешування |
+| `Jwt__PreviousSigningKeys__0`, … | попередні ключі JWT, які ще приймаються під час ротації ([`docs/secrets.md`](docs/secrets.md)) |
+| `Authentication__GitHub__ClientId`, `Authentication__GitHub__ClientSecret` | **секрет** OAuth-застосунку GitHub; без них вхід через GitHub вимкнено |
+| `RequestLimits__MaxBodyKb` | ліміт тіла JSON-запиту, КБ (типово 256; upload файлів має власний ліміт) |
 | `Cors__AllowedOrigins__0`, `__1`, … | точні origin-и фронтенду, яким дозволено CORS (у Production — обов'язково) |
 | `RateLimiting__AuthPermitPerMinute` | ліміт спроб входу / refresh з однієї IP за хвилину (типово 10) |
 | `TEST_DB_CONNECTION` | (лише тести) PostgreSQL для тимчасових тестових баз |
@@ -122,7 +125,49 @@ dotnet format --verify-no-changes
 
 Демо-користувачі (Development): `admin@learnhub.local`, `teacher@learnhub.local`, `student@learnhub.local`, пароль `Passw0rd!`.
 
-Публічні (без токена): `GET /health`, `GET /api/courses`, `GET /api/courses/{id}`, `register`, `login`, `refresh`. Усе інше вимагає автентифікації (fallback-політика).
+Публічні (без токена): `GET /health`, `GET /api/courses`, `GET /api/courses/{id}`, `register`, `login`, `refresh`, `/api/auth/external/*`. Усе інше вимагає автентифікації (fallback-політика).
+
+## Вхід через GitHub (OAuth 2.0)
+
+Authorization code flow + PKCE через вбудований обробник `AddOAuth` ASP.NET Core:
+
+```
+Фронтенд ──GET /api/auth/external/github?returnUrl=…──▶ API ──302──▶ github.com/login/oauth/authorize
+                                                                       (client_id, state, code_challenge)
+Користувач натискає «Authorize» ──▶ GitHub ──302 ?code&state──▶ /api/auth/external/github/callback
+API (сервер-сервер): code + code_verifier + client_secret ──▶ access token GitHub ──▶ /user, /user/emails
+API знаходить / створює користувача ──302──▶ returnUrl?code=<одноразовий код, 60 с>
+Фронтенд ──POST /api/auth/external/exchange {code}──▶ accessToken + refreshToken LearnHub
+```
+
+- користувача ідентифікує незмінний id GitHub. Новий користувач отримує роль Student без пароля; існуючий акаунт прив'язується лише за **підтвердженим** email, роль при цьому не змінюється;
+- `client_secret` використовується лише сервер-сервер. JWT не потрапляє в URL, фронтенд отримує одноразовий код;
+- `returnUrl` дозволено лише на origin-и з `Cors:AllowedOrigins` (захист від open redirect); підроблений `state` дає 400.
+
+**Налаштування зі справжнім GitHub.** GitHub → Settings → Developer settings → OAuth Apps → New OAuth App:
+Homepage URL `http://localhost:5173`, Authorization callback URL `http://localhost:5080/api/auth/external/github/callback`. Далі:
+
+```bash
+cd src/LearnHub.Api
+dotnet user-secrets set "Authentication:GitHub:ClientId" "<Client ID>"
+dotnet user-secrets set "Authentication:GitHub:ClientSecret" "<Client secret>"
+```
+
+**Демо без інтернету** (локальна заглушка з API GitHub, яка перевіряє client_secret і PKCE, плюс мінімальний фронтенд):
+
+```bash
+python3 tools/oauth-demo/github_stub.py "<той самий client secret>"        # :5098
+python3 -m http.server 5173 -d tools/oauth-demo -b 127.0.0.1                  # :5173
+Authentication__GitHub__ClientId=demo-client-id \
+Authentication__GitHub__AuthorizationEndpoint=http://localhost:5098/login/oauth/authorize \
+Authentication__GitHub__TokenEndpoint=http://localhost:5098/login/oauth/access_token \
+Authentication__GitHub__UserInformationEndpoint=http://localhost:5098/user \
+Authentication__GitHub__UserEmailsEndpoint=http://localhost:5098/user/emails \
+dotnet run --project src/LearnHub.Api --launch-profile http
+# відкрити http://localhost:5173/callback.html → «Увійти через GitHub»
+```
+
+Секрети, їх зберігання й ротація: [`docs/secrets.md`](docs/secrets.md). Чек-лист захищеності: [`docs/security-checklist.md`](docs/security-checklist.md).
 
 ## Авторизація та безпека
 
@@ -167,7 +212,9 @@ API не використовує cookie для автентифікації: т
 | Перебір паролів | rate limiting на всі `/api/auth/*` (вхід, реєстрація, refresh, logout): 10 запитів за хвилину з однієї IP, далі `429` з `Retry-After` |
 | XSS / clickjacking | API повертає лише JSON і файли; заголовки `Content-Security-Policy: default-src 'none'`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`; файли віддаються як `attachment` |
 | SQL-інʼєкції | лише параметризовані запити EF Core; у пошуку екрануються `%` і `_`, тож рядок `%' OR 1=1--` шукається як звичайний текст |
-| Витік деталей | 500 без стеку викликів, лише `traceId` |
+| Витік деталей | 500 без стеку викликів, лише `traceId`; помилки розбору JSON без .NET-типів і повідомлень серіалізатора |
+| Mass assignment | окремі DTO; невідомі поля JSON (`role`, `teacherId`, `id`, …) дають 400, а не мовчки ігноруються |
+| Великі запити | тіло JSON ≤ 256 КБ, upload ≤ 60 МБ (файл ≤ 50 МБ), глибина JSON ≤ 32, `pageSize` ≤ 100 → `413` |
 
 Перевірка вручну: [`docs/security-checks.md`](docs/security-checks.md).
 
@@ -199,6 +246,9 @@ API не використовує cookie для автентифікації: т
 | GET | `/api/certificates/{id}/download` | завантажити сертифікат |
 | POST | `/api/quizzes/{id}/submit` | надіслати відповіді; складений тест зараховує урок |
 | GET | `/api/auth/me/permissions` | дозволи поточного користувача |
+| GET | `/api/auth/external/providers` | налаштовані зовнішні провайдери |
+| GET | `/api/auth/external/{provider}?returnUrl=` | почати вхід через провайдера (302) |
+| POST | `/api/auth/external/exchange` | обміняти одноразовий код на токени |
 | GET | `/api/admin/users` | список користувачів (адмін) |
 | PUT | `/api/admin/users/{id}/role` | змінити роль користувача (адмін) |
 
@@ -208,12 +258,12 @@ API не використовує cookie для автентифікації: т
 
 | Код | Коли |
 |---|---|
-| 400 | невалідне тіло / параметри (`ValidationProblemDetails` зі словником `errors`) |
+| 400 | невалідне тіло / параметри / невідомі поля (`ValidationProblemDetails` зі словником `errors`) |
 | 401 | немає / недійсний / відкликаний токен, невірні облікові дані |
 | 403 | роль не має потрібного дозволу або ресурс належить іншому користувачу |
 | 404 | ресурс не знайдено |
 | 409 | конфлікт: повторний запис на курс, зайнятий порядковий номер уроку, видалення курсу зі студентами |
-| 413 | файл більший за ліміт |
+| 413 | файл або тіло запиту більше за ліміт |
 | 415 | непідтримуваний тип файла або вміст не відповідає розширенню |
 | 503 | зовнішній сервіс (відео-хостинг) недоступний або не відповів вчасно |
 | 422 | порушено бізнес-правило: запис на неопублікований курс, урок з іншого курсу, публікація курсу без уроків |
@@ -266,3 +316,10 @@ API не використовує cookie для автентифікації: т
 - CORS лише для відомих фронтендів, HTTPS-редирект + HSTS, forwarded headers, заголовки безпеки;
 - rate limiting на автентифікацію (429 + `Retry-After`), екранування `%`/`_` у пошуку;
 - 48 тестів (було 32): нові перевіряють 401/403, права ролей, власника ресурсу, CORS, заголовки, ліміт спроб і пошук із SQL-символами.
+
+### Етап 7 — OAuth, секрети, валідація
+- вхід через GitHub за схемою authorization code flow + PKCE (`AddOAuth`), таблиця `external_logins`, одноразовий код обміну замість токена в URL, захист від open redirect і захоплення акаунта через непідтверджений email;
+- секрети лише в user-secrets / змінних оточення, тест перевіряє, що в `appsettings*.json` їх немає; ротація ключа JWT без розлогінювання (`Jwt:PreviousSigningKeys`); процедури ротації в [`docs/secrets.md`](docs/secrets.md);
+- обмеження розміру тіла запиту (256 КБ JSON, 60 МБ upload, також для chunked), глибини JSON;
+- mass assignment: невідомі поля JSON дають 400; помилки розбору без внутрішніх деталей; невдалий OAuth-callback дає 400 замість 500 (знайдено тестом);
+- [`docs/security-checklist.md`](docs/security-checklist.md) за OWASP API Top 10; 69 тестів.
