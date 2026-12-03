@@ -53,6 +53,8 @@ public static class DependencyInjection
         services.AddOptions<JwtOptions>()
             .Bind(config.GetSection(JwtOptions.SectionName))
             .Validate(o => System.Text.Encoding.UTF8.GetByteCount(o.SigningKey) >= 32, "Jwt:SigningKey must be at least 32 bytes (set it via user-secrets or Jwt__SigningKey).")
+            .Validate(o => o.PreviousSigningKeys.All(k => System.Text.Encoding.UTF8.GetByteCount(k) >= 32), "Jwt:PreviousSigningKeys must be at least 32 bytes each.")
+            .Validate(o => !o.PreviousSigningKeys.Contains(o.SigningKey), "Jwt:PreviousSigningKeys must not contain the current SigningKey.")
             .Validate(o => o.AccessTokenMinutes is > 0 and <= 60, "Jwt:AccessTokenMinutes must be 1..60.")
             .Validate(o => o.RefreshTokenDays is > 0 and <= 90, "Jwt:RefreshTokenDays must be 1..90.")
             .ValidateOnStart();

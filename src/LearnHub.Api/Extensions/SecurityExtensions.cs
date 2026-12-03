@@ -23,6 +23,7 @@ public static class SecurityExtensions
         // CORS: дозволяємо лише відомі фронтенди; credentials не потрібні, бо токен передається
         // в заголовку Authorization, а не в cookie.
         var cors = config.GetSection(CorsSettings.SectionName).Get<CorsSettings>() ?? new CorsSettings();
+        services.Configure<CorsSettings>(config.GetSection(CorsSettings.SectionName));
         services.AddCors(o => o.AddPolicy(CorsSettings.PolicyName, p => p
             .WithOrigins(cors.AllowedOrigins)
             .WithMethods("GET", "POST", "PUT", "DELETE")
