@@ -164,7 +164,7 @@ API не використовує cookie для автентифікації: т
 
 | Загроза | Захист |
 |---|---|
-| Перебір паролів | rate limiting на `login` / `register` / `refresh`: 10 запитів за хвилину з однієї IP, далі `429` з `Retry-After` |
+| Перебір паролів | rate limiting на всі `/api/auth/*` (вхід, реєстрація, refresh, logout): 10 запитів за хвилину з однієї IP, далі `429` з `Retry-After` |
 | XSS / clickjacking | API повертає лише JSON і файли; заголовки `Content-Security-Policy: default-src 'none'`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`; файли віддаються як `attachment` |
 | SQL-інʼєкції | лише параметризовані запити EF Core; у пошуку екрануються `%` і `_`, тож рядок `%' OR 1=1--` шукається як звичайний текст |
 | Витік деталей | 500 без стеку викликів, лише `traceId` |
