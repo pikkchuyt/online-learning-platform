@@ -13,6 +13,9 @@ public sealed class UserRepository(AppDbContext db) : IUserRepository
     public Task<bool> ExistsAsync(Guid id, CancellationToken ct = default) =>
         db.Users.AnyAsync(u => u.Id == id, ct);
 
+    public async Task<IReadOnlyList<User>> ListAsync(CancellationToken ct = default) =>
+        await db.Users.AsNoTracking().OrderBy(u => u.Email).ToListAsync(ct);
+
     public Task<User?> GetByEmailAsync(string email, CancellationToken ct = default) =>
         db.Users.FirstOrDefaultAsync(u => u.Email == email, ct);
 

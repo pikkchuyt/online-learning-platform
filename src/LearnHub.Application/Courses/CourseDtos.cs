@@ -30,8 +30,7 @@ public sealed record CourseDetailsDto(
 public sealed record CreateCourseRequest(
     [Required, StringLength(200, MinimumLength = 3)] string Title,
     [StringLength(4000)] string? Description,
-    [Required, StringLength(100, MinimumLength = 2)] string Category,
-    [Required] Guid TeacherId);
+    [Required, StringLength(100, MinimumLength = 2)] string Category);
 
 public sealed record UpdateCourseRequest(
     [Required, StringLength(200, MinimumLength = 3)] string Title,

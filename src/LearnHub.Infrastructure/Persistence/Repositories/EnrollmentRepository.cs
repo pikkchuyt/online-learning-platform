@@ -26,6 +26,15 @@ public sealed class EnrollmentRepository(AppDbContext db) : IEnrollmentRepositor
             .OrderBy(e => e.EnrolledAt)
             .ToListAsync(ct);
 
+    public async Task<IReadOnlyList<Enrollment>> GetForStudentAsync(Guid studentId, CancellationToken ct = default) =>
+        await db.Enrollments.AsNoTracking()
+            .Include(e => e.Course).ThenInclude(c => c!.Lessons)
+            .Include(e => e.Progress).ThenInclude(p => p.Lesson)
+            .Where(e => e.StudentId == studentId)
+            .OrderByDescending(e => e.EnrolledAt)
+            .AsSplitQuery()
+            .ToListAsync(ct);
+
     public Task<int> CountByCourseAsync(Guid courseId, CancellationToken ct = default) =>
         db.Enrollments.CountAsync(e => e.CourseId == courseId, ct);
 

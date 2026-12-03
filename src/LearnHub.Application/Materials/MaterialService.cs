@@ -1,3 +1,4 @@
+using LearnHub.Application.Security;
 using LearnHub.Domain.Entities;
 using LearnHub.Domain.Exceptions;
 using LearnHub.Domain.Interfaces;
@@ -28,13 +29,17 @@ public interface IMaterialService
 public sealed class MaterialService(
     IMaterialRepository materials,
     ILessonRepository lessons,
+    ICourseRepository courses,
+    IEnrollmentRepository enrollments,
+    ICurrentUser currentUser,
     IFileStorage storage,
     IOptions<FileStorageOptions> options,
     TimeProvider clock) : IMaterialService
 {
     public async Task<IReadOnlyList<MaterialDto>> GetByLessonAsync(Guid lessonId, CancellationToken ct = default)
     {
-        _ = await lessons.GetByIdAsync(lessonId, ct) ?? throw NotFoundException.For("Lesson", lessonId);
+        var lesson = await lessons.GetByIdAsync(lessonId, ct) ?? throw NotFoundException.For("Lesson", lessonId);
+        currentUser.EnsureVisible(await LoadCourseAsync(lesson.CourseId, ct));
         var list = await materials.GetByLessonAsync(lessonId, ct);
         return [.. list.Select(ToDto)];
     }
@@ -42,7 +47,10 @@ public sealed class MaterialService(
     public async Task<MaterialDto> UploadAsync(
         Guid lessonId, string fileName, long length, Stream content, CancellationToken ct = default)
     {
-        _ = await lessons.GetByIdAsync(lessonId, ct) ?? throw NotFoundException.For("Lesson", lessonId);
+        var lesson = await lessons.GetByIdAsync(lessonId, ct) ?? throw NotFoundException.For("Lesson", lessonId);
+        var course = await LoadCourseAsync(lesson.CourseId, ct);
+        currentUser.EnsureVisible(course);
+        currentUser.EnsureCanManage(course);
 
         if (length == 0)
         {
@@ -103,6 +111,15 @@ public sealed class MaterialService(
     public async Task<MaterialFile> DownloadAsync(Guid id, CancellationToken ct = default)
     {
         var material = await materials.GetByIdAsync(id, ct) ?? throw NotFoundException.For("Material", id);
+        var course = await LoadCourseForLessonAsync(material.LessonId, ct);
+        currentUser.EnsureVisible(course);
+
+        // Матеріали курсу — лише для записаних студентів, викладача курсу й адміністратора.
+        if (!currentUser.CanManage(course) && !await enrollments.ExistsAsync(course.Id, currentUser.Id, ct))
+        {
+            throw new ForbiddenException("Enroll in the course to download its materials.");
+        }
+
         var stream = storage.OpenRead(material.StoredFileName)
             ?? throw new NotFoundException($"File for material '{id}' is missing in storage.");
         return new MaterialFile(stream, material.ContentType, material.OriginalFileName);
@@ -111,9 +128,19 @@ public sealed class MaterialService(
     public async Task DeleteAsync(Guid id, CancellationToken ct = default)
     {
         var material = await materials.GetByIdAsync(id, ct) ?? throw NotFoundException.For("Material", id);
+        currentUser.EnsureCanManage(await LoadCourseForLessonAsync(material.LessonId, ct));
         materials.Remove(material);
         await materials.SaveChangesAsync(ct);
         storage.Delete(material.StoredFileName);
+    }
+
+    private async Task<Course> LoadCourseAsync(Guid courseId, CancellationToken ct) =>
+        await courses.GetByIdAsync(courseId, ct) ?? throw NotFoundException.For("Course", courseId);
+
+    private async Task<Course> LoadCourseForLessonAsync(Guid lessonId, CancellationToken ct)
+    {
+        var lesson = await lessons.GetByIdAsync(lessonId, ct) ?? throw NotFoundException.For("Lesson", lessonId);
+        return await LoadCourseAsync(lesson.CourseId, ct);
     }
 
     private static MaterialDto ToDto(LessonMaterial m) => new(

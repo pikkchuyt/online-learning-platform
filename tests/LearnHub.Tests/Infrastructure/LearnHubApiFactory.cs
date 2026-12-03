@@ -62,6 +62,8 @@ public sealed class LearnHubApiFactory : WebApplicationFactory<Program>, IAsyncL
         builder.UseSetting("FileStorage:MaxFileSizeMb", "1");
         builder.UseSetting("Certificates:RenderDelaySeconds", "0");
         builder.UseSetting("Jwt:SigningKey", "integration-tests-signing-key-0123456789abcdef");
+        builder.UseSetting("Cors:AllowedOrigins:0", "http://localhost:5173");
+        builder.UseSetting("RateLimiting:AuthPermitPerMinute", "1000");
     }
 
     public new async Task DisposeAsync()
@@ -88,10 +90,14 @@ public sealed class LearnHubApiFactory : WebApplicationFactory<Program>, IAsyncL
     }
 
     /// <summary>HTTP-клієнт з Bearer-токеном для вказаного користувача (за замовчуванням — новий адміністратор).</summary>
-    public async Task<HttpClient> CreateClientAsAsync(UserRole role = UserRole.Admin)
+    public async Task<HttpClient> CreateClientAsAsync(UserRole role = UserRole.Admin) =>
+        (await CreateUserClientAsync(role)).Client;
+
+    /// <summary>Новий користувач з указаною роллю + HTTP-клієнт від його імені.</summary>
+    public async Task<(User User, HttpClient Client)> CreateUserClientAsync(UserRole role)
     {
         var user = await WithDbAsync(db => db.UserAsync(role));
-        return CreateClientAs(user);
+        return (user, CreateClientAs(user));
     }
 
     public HttpClient CreateClientAs(User user)
