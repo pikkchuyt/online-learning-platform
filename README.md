@@ -27,7 +27,7 @@ docs/                      ER-діаграма, звіти етапів
 
 ![ER-діаграма](docs/er-diagram.png)
 
-Сутності: `User` (ролі Student / Teacher / Admin), `Course`, `Lesson`, `Enrollment`, `LessonProgress` (Progress), `Quiz`, `QuizQuestion`. Джерело діаграми — [`docs/er-diagram.mmd`](docs/er-diagram.mmd).
+Сутності: `User` (ролі Student / Teacher / Admin), `Course`, `Lesson`, `Enrollment`, `LessonProgress` (Progress), `Quiz`, `QuizQuestion`, `LessonMaterial`, `Certificate`; службові — `BackgroundJob`, `RefreshToken`, `RevokedAccessToken`. Джерело діаграми — [`docs/er-diagram.mmd`](docs/er-diagram.mmd).
 
 ## Запуск з нуля
 
@@ -46,6 +46,9 @@ dotnet tool restore
 dotnet user-secrets set "ConnectionStrings:Default" "Host=localhost;Port=5432;Database=learnhub;Username=postgres;Password=<пароль>" --project src/LearnHub.Api
 #    або змінною оточення (сервер / CI)
 export ConnectionStrings__Default="Host=localhost;Port=5432;Database=learnhub;Username=postgres;Password=<пароль>"
+
+#    ключ підпису JWT (≥ 32 байти) — так само лише поза репозиторієм
+dotnet user-secrets set "Jwt:SigningKey" "$(openssl rand -base64 48)" --project src/LearnHub.Api
 
 # 4. Міграції
 dotnet ef database update --project src/LearnHub.Infrastructure --startup-project src/LearnHub.Api
@@ -75,6 +78,9 @@ curl http://localhost:5080/health
 | `ASPNETCORE_ENVIRONMENT` | `Development` / `Testing` / `Production` |
 | `FileStorage__RootPath` | каталог для файлів матеріалів (типово `storage/materials`) |
 | `FileStorage__MaxFileSizeMb` | ліміт розміру файла, МБ (типово 50) |
+| `Jwt__SigningKey` | **секрет** підпису JWT (HMAC-SHA256, ≥ 32 байти); без нього застосунок не стартує |
+| `Jwt__Issuer`, `Jwt__Audience` | видавець і аудиторія токенів |
+| `Jwt__AccessTokenMinutes`, `Jwt__RefreshTokenDays` | строк дії access (15 хв) і refresh (7 днів) токенів |
 | `Certificates__RenderDelaySeconds` | штучна тривалість генерації сертифіката (демо фонової задачі) |
 | `VideoMetadata__YouTubeOEmbedUrl`, `VideoMetadata__VimeoOEmbedUrl` | адреси oEmbed API відео-хостингів |
 | `VideoMetadata__AttemptTimeoutSeconds`, `VideoMetadata__TotalTimeoutSeconds`, `VideoMetadata__CacheMinutes` | тайм-аути та час кешування |
@@ -104,11 +110,26 @@ dotnet build            # analyzers + code style, попередження зу�
 dotnet format --verify-no-changes
 ```
 
+## Автентифікація
+
+1. `POST /api/auth/register` — реєстрація (завжди роль Student), пароль 8–72 символи з літерою й цифрою, зберігається як bcrypt-хеш (work factor 12).
+2. `POST /api/auth/login` → `accessToken` (JWT HS256, 15 хв: `sub`, `email`, `name`, `role`, `jti`, `iss`, `aud`, `exp`) + `refreshToken` (випадкові 64 байти; у БД — лише SHA-256).
+3. Запити: заголовок `Authorization: Bearer <accessToken>`. Без токена захищені endpoint-и повертають `401`.
+4. `POST /api/auth/refresh` — ротація: стара пара відкликається, видається нова. Повторне використання вже обміняного refresh-токена відкликає всю сесію.
+5. `POST /api/auth/logout` — access token потрапляє в список відкликаних (за `jti`), refresh token і його сесія відкликаються.
+
+Демо-користувачі (Development): `admin@learnhub.local`, `teacher@learnhub.local`, `student@learnhub.local`, пароль `Passw0rd!`.
+
+Публічні (без токена): `GET /health`, `GET /api/courses`, `GET /api/courses/{id}`, `register`, `login`, `refresh`. Усе інше вимагає автентифікації (fallback-політика).
+
 ## Endpoints
 
 | Метод | Шлях | Опис |
 |---|---|---|
 | GET | `/health` | стан застосунку й підключення до БД (200 / 503) |
+| POST | `/api/auth/register`, `/api/auth/login`, `/api/auth/refresh` | реєстрація, вхід, оновлення токена |
+| POST | `/api/auth/logout` | вихід і відкликання токенів |
+| GET | `/api/auth/me` | профіль поточного користувача |
 | GET | `/api/courses` | список курсів: `search`, `category`, `teacherId`, `isPublished`, `sortBy=title\|createdAt\|students`, `order=asc\|desc`, `page`, `pageSize` (1–100) |
 | GET | `/api/courses/{id}` | курс із викладачем і переліком уроків |
 | POST / PUT / DELETE | `/api/courses[/{id}]` | створення, оновлення, видалення курсу |
@@ -135,6 +156,7 @@ dotnet format --verify-no-changes
 | Код | Коли |
 |---|---|
 | 400 | невалідне тіло / параметри (`ValidationProblemDetails` зі словником `errors`) |
+| 401 | немає / недійсний / відкликаний токен, невірні облікові дані |
 | 404 | ресурс не знайдено |
 | 409 | конфлікт: повторний запис на курс, зайнятий порядковий номер уроку, видалення курсу зі студентами |
 | 413 | файл більший за ліміт |
@@ -171,3 +193,11 @@ dotnet format --verify-no-changes
 - зовнішній REST API (oEmbed YouTube/Vimeo): typed `HttpClient`, тайм-аут спроби 3 с і загальний 8 с, 2 повтори з експоненційною затримкою, 503 Problem Details при збої, `IMemoryCache` на 60 хв;
 - оптимізація: на 300 000 курсів план із Seq Scan замінено на Index Scan складеним індексом `IX_courses_catalog` — 20.4 → 0.49 мс у БД, 42 → 8.3 мс на HTTP (деталі в [`docs/perf`](docs/perf/README.md));
 - `tools/oembed_stub.py` — локальна заглушка oEmbed для демонстрації тайм-аутів і збоїв.
+
+### Етап 5 — автентифікація JWT
+- реєстрація й вхід, паролі — bcrypt (work factor 12), однакова відповідь і час для «немає email» / «невірний пароль»;
+- JWT (HS256) з перевіркою підпису, алгоритму, issuer, audience і строку дії в `JwtBearer` middleware; fallback-політика робить усі endpoint-и захищеними за замовчуванням;
+- пара access (15 хв) / refresh (7 днів) токенів, ротація refresh-токенів із виявленням повторного використання;
+- logout відкликає і access token (denylist за `jti`), і refresh token; фонове очищення прострочених записів;
+- ключ підпису — лише з user-secrets / змінних оточення, перевірка довжини на старті; Swagger UI з кнопкою Authorize;
+- 32 тести, зокрема повний цикл «вхід → оновлення → вихід».

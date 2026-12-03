@@ -7,12 +7,16 @@ erDiagram
     LESSONS ||--o{ LESSON_PROGRESS : "пройдено"
     LESSONS ||--o{ QUIZZES : "має тести"
     QUIZZES ||--o{ QUIZ_QUESTIONS : "питання"
+    LESSONS ||--o{ LESSON_MATERIALS : "файли"
+    ENROLLMENTS ||--o| CERTIFICATES : "сертифікат"
+    USERS ||--o{ REFRESH_TOKENS : "сесії"
 
     USERS {
         uuid Id PK
         varchar Email UK
         varchar FullName
         varchar Role "Student | Teacher | Admin"
+        varchar PasswordHash "bcrypt"
         timestamptz CreatedAt
     }
     COURSES {
@@ -58,5 +62,42 @@ erDiagram
         uuid QuizId FK
         varchar Text
         text_array Options
+        int Position
         int CorrectOptionIndex
+    }
+    LESSON_MATERIALS {
+        uuid Id PK
+        uuid LessonId FK
+        varchar OriginalFileName
+        varchar StoredFileName UK
+        varchar ContentType
+        bigint SizeBytes
+    }
+    CERTIFICATES {
+        uuid Id PK
+        uuid EnrollmentId FK, UK
+        varchar Number UK
+        varchar StoredFileName
+        timestamptz IssuedAt
+    }
+    BACKGROUND_JOBS {
+        uuid Id PK
+        varchar Type
+        varchar Status
+        uuid TargetId
+        uuid ResultId
+        varchar Error
+    }
+    REFRESH_TOKENS {
+        uuid Id PK
+        uuid UserId FK
+        varchar TokenHash UK "SHA-256"
+        uuid FamilyId
+        timestamptz ExpiresAt
+        timestamptz RevokedAt
+        uuid ReplacedByTokenId
+    }
+    REVOKED_ACCESS_TOKENS {
+        varchar Jti PK
+        timestamptz ExpiresAt
     }

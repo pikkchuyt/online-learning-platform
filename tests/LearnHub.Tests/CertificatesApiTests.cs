@@ -13,7 +13,7 @@ namespace LearnHub.Tests;
 [Collection(ApiCollection.Name)]
 public sealed class CertificatesApiTests(LearnHubApiFactory factory)
 {
-    private readonly HttpClient _client = factory.CreateClient();
+    private readonly HttpClient _client = factory.CreateClientAsAsync().GetAwaiter().GetResult();
 
     [Fact]
     public async Task RequestCertificate_Returns202Immediately_AndBackgroundWorkerCompletesJob()

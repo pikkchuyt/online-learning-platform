@@ -12,6 +12,8 @@ public static class DbSeeder
     public static readonly Guid TeacherId = Guid.Parse("22222222-2222-2222-2222-222222222222");
     public static readonly Guid StudentId = Guid.Parse("33333333-3333-3333-3333-333333333333");
 
+    public const string DemoPassword = "Passw0rd!";
+
     public static async Task SeedAsync(AppDbContext db, CancellationToken ct = default)
     {
         if (await db.Users.AnyAsync(ct))
@@ -20,6 +22,9 @@ public static class DbSeeder
         }
 
         var now = DateTime.UtcNow;
+
+        // Демо-пароль для всіх сид-користувачів (лише Development). Зберігається тільки bcrypt-хеш.
+        var demoHash = new Auth.BcryptPasswordHasher().Hash(DemoPassword);
         db.Users.AddRange(
             new User { Id = AdminId, Email = "admin@learnhub.local", FullName = "Адміністратор", Role = UserRole.Admin, CreatedAt = now },
             new User { Id = TeacherId, Email = "teacher@learnhub.local", FullName = "Іван Викладач", Role = UserRole.Teacher, CreatedAt = now },
@@ -61,6 +66,11 @@ public static class DbSeeder
             }
 
             db.Courses.Add(course);
+        }
+
+        foreach (var user in db.ChangeTracker.Entries<User>().Select(e => e.Entity))
+        {
+            user.PasswordHash = demoHash;
         }
 
         await db.SaveChangesAsync(ct);

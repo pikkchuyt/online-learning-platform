@@ -1,3 +1,4 @@
+using LearnHub.Application.Auth;
 using LearnHub.Application.Certificates;
 using LearnHub.Application.Courses;
 using LearnHub.Application.Enrollments;
@@ -22,6 +23,7 @@ public static class DependencyInjection
         services.AddScoped<IMaterialService, MaterialService>();
         services.AddScoped<ICertificateService, CertificateService>();
         services.AddScoped<IVideoInfoService, VideoInfoService>();
+        services.AddScoped<IAuthService, AuthService>();
         return services;
     }
 }

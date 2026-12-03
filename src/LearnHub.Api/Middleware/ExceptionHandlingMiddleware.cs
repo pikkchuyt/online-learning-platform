@@ -31,6 +31,7 @@ public sealed partial class ExceptionHandlingMiddleware(
         var (status, title) = exception switch
         {
             NotFoundException => (StatusCodes.Status404NotFound, "Resource not found"),
+            UnauthorizedException => (StatusCodes.Status401Unauthorized, "Unauthorized"),
             ConflictException => (StatusCodes.Status409Conflict, "Resource conflict"),
             BusinessRuleException => (StatusCodes.Status422UnprocessableEntity, "Business rule violation"),
             FileTooLargeException => (StatusCodes.Status413PayloadTooLarge, "File too large"),
@@ -70,6 +71,8 @@ public sealed partial class ExceptionHandlingMiddleware(
     private static string TypeFor(int status) => status switch
     {
         400 => "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+        401 => "https://tools.ietf.org/html/rfc9110#section-15.5.2",
+        403 => "https://tools.ietf.org/html/rfc9110#section-15.5.4",
         404 => "https://tools.ietf.org/html/rfc9110#section-15.5.5",
         409 => "https://tools.ietf.org/html/rfc9110#section-15.5.10",
         413 => "https://tools.ietf.org/html/rfc9110#section-15.5.14",

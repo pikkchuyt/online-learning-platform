@@ -14,7 +14,7 @@ namespace LearnHub.Tests;
 public sealed class MaterialsApiTests(LearnHubApiFactory factory)
 {
     private static readonly byte[] PdfBytes = [.. "%PDF-1.4\n% test material\n%%EOF"u8];
-    private readonly HttpClient _client = factory.CreateClient();
+    private readonly HttpClient _client = factory.CreateClientAsAsync().GetAwaiter().GetResult();
 
     [Fact]
     public async Task UploadPdf_Returns201_StoresFile_AndDownloadReturnsSameBytes()

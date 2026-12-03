@@ -12,7 +12,7 @@ namespace LearnHub.Tests;
 [Collection(ApiCollection.Name)]
 public sealed class EnrollmentsApiTests(LearnHubApiFactory factory)
 {
-    private readonly HttpClient _client = factory.CreateClient();
+    private readonly HttpClient _client = factory.CreateClientAsAsync().GetAwaiter().GetResult();
 
     [Fact]
     public async Task Enroll_Twice_Returns409_AndKeepsSingleRow()
