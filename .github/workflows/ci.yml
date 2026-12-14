@@ -1,0 +1,23 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore
+        run: dotnet restore
+      - name: Build (analyzers + code style, warnings = errors)
+        run: dotnet build --no-restore
+      - name: Format check
+        run: dotnet format --verify-no-changes --no-restore
+      - name: Integration tests (PostgreSQL via Testcontainers) + coverage
+        run: dotnet test --no-build --settings coverage.runsettings
