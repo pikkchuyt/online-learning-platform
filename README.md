@@ -4,6 +4,22 @@
 
 Викладачі створюють курси й уроки, студенти записуються на курси, проходять уроки й тести, а система відстежує їхній прогрес.
 
+## Здача етапів
+
+Кожен етап виконано в окремій гілці `stage-N` і злито в `main` через pull request. Опис PR містить перелік зробленого на етапі, звіт лежить у [`docs/reports`](docs/reports).
+
+| Етап | Тема | Бали | Гілка | PR | Звіт |
+|---|---|---|---|---|---|
+| 1 | Ініціалізація проєкту, модель даних, міграції | 12 | [`stage-1`](https://github.com/pikkchuyt/online-learning-platform/tree/stage-1) | [#1](https://github.com/pikkchuyt/online-learning-platform/pull/1) | [PDF](docs/reports/Звіт_етап_1.pdf) |
+| 2 | CRUD, зв'язки, N+1, обробка помилок | 13 | [`stage-2`](https://github.com/pikkchuyt/online-learning-platform/tree/stage-2) | [#2](https://github.com/pikkchuyt/online-learning-platform/pull/2) | [PDF](docs/reports/Звіт_етап_2.pdf) |
+| 3 | OpenAPI, інтеграційні тести, файли | 14 | [`stage-3`](https://github.com/pikkchuyt/online-learning-platform/tree/stage-3) | [#3](https://github.com/pikkchuyt/online-learning-platform/pull/3) | [PDF](docs/reports/Звіт_етап_3.pdf) |
+| 4 | Фонові задачі, зовнішній API, оптимізація | 15 | [`stage-4`](https://github.com/pikkchuyt/online-learning-platform/tree/stage-4) | [#4](https://github.com/pikkchuyt/online-learning-platform/pull/4) | [PDF](docs/reports/Звіт_етап_4.pdf) |
+| 5 | Автентифікація JWT | 17 | [`stage-5`](https://github.com/pikkchuyt/online-learning-platform/tree/stage-5) | [#5](https://github.com/pikkchuyt/online-learning-platform/pull/5) | [PDF](docs/reports/Звіт_етап_5.pdf) |
+| 6 | Авторизація, захист від типових атак | 17 | [`stage-6`](https://github.com/pikkchuyt/online-learning-platform/tree/stage-6) | [#6](https://github.com/pikkchuyt/online-learning-platform/pull/6) | [PDF](docs/reports/Звіт_етап_6.pdf) |
+| 7 | OAuth, секрети, валідація | 12 | [`stage-7`](https://github.com/pikkchuyt/online-learning-platform/tree/stage-7) | [#7](https://github.com/pikkchuyt/online-learning-platform/pull/7) | [PDF](docs/reports/Звіт_етап_7.pdf) |
+
+`main` — фінальна версія (усі етапи + підготовка до здачі). CI (GitHub Actions) на кожен push і PR збирає проєкт з аналізаторами, перевіряє форматування і проганяє інтеграційні тести з PostgreSQL.
+
 ## Стек
 
 - C# 14 / .NET 10, ASP.NET Core Web API (контролери)
@@ -18,7 +34,7 @@ src/
   LearnHub.Application     сервіси бізнес-логіки та DTO
   LearnHub.Infrastructure  EF Core: AppDbContext, конфігурації, міграції, репозиторії
   LearnHub.Api             контролери, Program.cs, конфігурація
-docs/                      ER-діаграма, звіти етапів
+docs/                      ER-діаграма, звіти етапів (docs/reports), оптимізація (docs/perf), безпека
 ```
 
 Потік запиту: **контролер → сервіс → репозиторій → AppDbContext → PostgreSQL**.
@@ -336,4 +352,5 @@ API не використовує cookie для автентифікації: т
 ### Підготовка до здачі
 - інтеграційні тести для уроків (CRUD, конфлікт порядкового номера, чужий курс, валідація) і тестів-квізів (створення без правильних відповідей у відповіді, 422, 403, зарахування уроку за складений тест, видалення) — 81 тест;
 - вимірювання покриття `coverage.runsettings` (рядки ≈ 91 %);
+- звіти етапів у `docs/reports`, таблиця здачі на початку README, CI на GitHub Actions;
 - `Microsoft.Bcl.Cryptography` піднято до 10.0.16: транзитивна 10.0.2 отримала advisory GHSA-jhxf-6qff-p2jg, і через `TreatWarningsAsErrors` збірка з нуля переставала проходити.
