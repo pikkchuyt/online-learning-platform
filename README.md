@@ -108,6 +108,15 @@ export TEST_DB_CONNECTION="Host=localhost;Port=5432;Database=postgres;Username=p
 dotnet test
 ```
 
+Покриття коду (coverlet; міграції, згенерований код і демо-дані не враховуються):
+
+```bash
+dotnet test --settings coverage.runsettings
+# звіт: tests/LearnHub.Tests/TestResults/<guid>/coverage.cobertura.xml (line-rate)
+```
+
+Станом на фінальну версію: 81 тест, покриття рядків ≈ 91 %, гілок ≈ 69 %.
+
 ### Перевірка коду
 
 ```bash
@@ -323,3 +332,8 @@ API не використовує cookie для автентифікації: т
 - обмеження розміру тіла запиту (256 КБ JSON, 60 МБ upload, також для chunked), глибини JSON;
 - mass assignment: невідомі поля JSON дають 400; помилки розбору без внутрішніх деталей; невдалий OAuth-callback дає 400 замість 500 (знайдено тестом);
 - [`docs/security-checklist.md`](docs/security-checklist.md) за OWASP API Top 10; 69 тестів.
+
+### Підготовка до здачі
+- інтеграційні тести для уроків (CRUD, конфлікт порядкового номера, чужий курс, валідація) і тестів-квізів (створення без правильних відповідей у відповіді, 422, 403, зарахування уроку за складений тест, видалення) — 81 тест;
+- вимірювання покриття `coverage.runsettings` (рядки ≈ 91 %);
+- `Microsoft.Bcl.Cryptography` піднято до 10.0.16: транзитивна 10.0.2 отримала advisory GHSA-jhxf-6qff-p2jg, і через `TreatWarningsAsErrors` збірка з нуля переставала проходити.
