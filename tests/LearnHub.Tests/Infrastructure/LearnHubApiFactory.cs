@@ -1,3 +1,8 @@
+using System.Net.Http.Headers;
+
+using LearnHub.Application.Auth;
+using LearnHub.Domain.Entities;
+using LearnHub.Domain.Enums;
 using LearnHub.Infrastructure.Persistence;
 
 using Microsoft.AspNetCore.Hosting;
@@ -56,6 +61,7 @@ public sealed class LearnHubApiFactory : WebApplicationFactory<Program>, IAsyncL
         builder.UseSetting("FileStorage:RootPath", _storageRoot);
         builder.UseSetting("FileStorage:MaxFileSizeMb", "1");
         builder.UseSetting("Certificates:RenderDelaySeconds", "0");
+        builder.UseSetting("Jwt:SigningKey", "integration-tests-signing-key-0123456789abcdef");
     }
 
     public new async Task DisposeAsync()
@@ -79,6 +85,21 @@ public sealed class LearnHubApiFactory : WebApplicationFactory<Program>, IAsyncL
         {
             Directory.Delete(_storageRoot, recursive: true);
         }
+    }
+
+    /// <summary>HTTP-клієнт з Bearer-токеном для вказаного користувача (за замовчуванням — новий адміністратор).</summary>
+    public async Task<HttpClient> CreateClientAsAsync(UserRole role = UserRole.Admin)
+    {
+        var user = await WithDbAsync(db => db.UserAsync(role));
+        return CreateClientAs(user);
+    }
+
+    public HttpClient CreateClientAs(User user)
+    {
+        var token = Services.GetRequiredService<IJwtTokenService>().CreateAccessToken(user);
+        var client = CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token.Token);
+        return client;
     }
 
     /// <summary>Виконати дію з DbContext тестової БД (підготовка даних / перевірка стану).</summary>
