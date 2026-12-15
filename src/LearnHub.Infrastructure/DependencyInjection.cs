@@ -1,5 +1,10 @@
+using LearnHub.Application.Certificates;
+using LearnHub.Application.Jobs;
 using LearnHub.Application.Materials;
+using LearnHub.Application.Videos;
 using LearnHub.Domain.Interfaces;
+using LearnHub.Infrastructure.External;
+using LearnHub.Infrastructure.Jobs;
 using LearnHub.Infrastructure.Persistence;
 using LearnHub.Infrastructure.Persistence.Repositories;
 using LearnHub.Infrastructure.Storage;
@@ -7,6 +12,10 @@ using LearnHub.Infrastructure.Storage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Http.Resilience;
+using Microsoft.Extensions.Options;
+
+using Polly;
 
 namespace LearnHub.Infrastructure;
 
@@ -14,8 +23,14 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration config)
     {
-        var connectionString = config.GetConnectionString("Default")
-            ?? throw new InvalidOperationException("Connection string 'Default' is not configured.");
+        // appsettings.json містить порожнє значення-заглушку, тому перевіряємо і null, і порожній рядок.
+        var connectionString = config.GetConnectionString("Default");
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            throw new InvalidOperationException(
+                "Connection string 'Default' is not configured. Set ConnectionStrings__Default env variable " +
+                "or run: dotnet user-secrets set \"ConnectionStrings:Default\" \"<value>\" --project src/LearnHub.Api");
+        }
 
         services.AddDbContext<AppDbContext>(o => o.UseNpgsql(connectionString));
         services.AddScoped<ICourseRepository, CourseRepository>();
@@ -31,6 +46,42 @@ public static class DependencyInjection
             .Validate(o => !string.IsNullOrWhiteSpace(o.RootPath), "FileStorage:RootPath is required.")
             .ValidateOnStart();
         services.AddSingleton<IFileStorage, LocalFileStorage>();
+
+        // Фонові задачі: черга в пам'яті + BackgroundService, стан задач — у БД.
+        services.AddScoped<IJobRepository, JobRepository>();
+        services.AddScoped<ICertificateRepository, CertificateRepository>();
+        services.AddSingleton<IJobQueue, ChannelJobQueue>();
+        services.AddHostedService<JobWorker>();
+        services.AddOptions<CertificateOptions>()
+            .Bind(config.GetSection(CertificateOptions.SectionName))
+            .Validate(o => o.RenderDelaySeconds is >= 0 and <= 60, "Certificates:RenderDelaySeconds must be 0..60.")
+            .ValidateOnStart();
+
+        // Зовнішній REST API (oEmbed) з тайм-аутами, повторами та кешем.
+        services.AddMemoryCache();
+        services.AddOptions<VideoMetadataOptions>()
+            .Bind(config.GetSection(VideoMetadataOptions.SectionName))
+            .Validate(o => Uri.IsWellFormedUriString(o.YouTubeOEmbedUrl, UriKind.Absolute), "VideoMetadata:YouTubeOEmbedUrl is invalid.")
+            .Validate(o => o.AttemptTimeoutSeconds > 0 && o.TotalTimeoutSeconds > o.AttemptTimeoutSeconds, "VideoMetadata timeouts are invalid.")
+            .ValidateOnStart();
+        services.AddHttpClient<IVideoMetadataClient, OEmbedVideoClient>(c =>
+            {
+                c.DefaultRequestHeaders.UserAgent.ParseAdd("LearnHub/1.0");
+                c.Timeout = Timeout.InfiniteTimeSpan; // тайм-аути керуються resilience-pipeline нижче
+            })
+            .AddResilienceHandler("video-metadata", (pipeline, context) =>
+            {
+                var o = context.ServiceProvider.GetRequiredService<IOptions<VideoMetadataOptions>>().Value;
+                pipeline.AddTimeout(TimeSpan.FromSeconds(o.TotalTimeoutSeconds));
+                pipeline.AddRetry(new HttpRetryStrategyOptions
+                {
+                    MaxRetryAttempts = 2,
+                    Delay = TimeSpan.FromMilliseconds(300),
+                    BackoffType = DelayBackoffType.Exponential,
+                    UseJitter = true,
+                });
+                pipeline.AddTimeout(TimeSpan.FromSeconds(o.AttemptTimeoutSeconds));
+            });
         return services;
     }
 }
