@@ -1,45 +1,101 @@
+using LearnHub.Domain.Common;
 using LearnHub.Domain.Entities;
+using LearnHub.Domain.Enums;
+using LearnHub.Domain.Exceptions;
 using LearnHub.Domain.Interfaces;
 
 namespace LearnHub.Application.Courses;
 
-public sealed class CourseService(ICourseRepository courses, IUserRepository users, TimeProvider clock)
-    : ICourseService
+public sealed class CourseService(
+    ICourseRepository courses,
+    IEnrollmentRepository enrollments,
+    IUserRepository users,
+    TimeProvider clock) : ICourseService
 {
-    public async Task<IReadOnlyList<CourseDto>> GetAllAsync(CancellationToken ct = default)
+    public async Task<PagedResult<CourseListItemDto>> SearchAsync(CourseQuery query, CancellationToken ct = default)
     {
-        var list = await courses.GetAllAsync(ct);
-        return [.. list.Select(ToDto)];
+        var page = await courses.SearchAsync(query.ToFilter(), ct);
+        var items = page.Items
+            .Select(c => new CourseListItemDto(
+                c.Id, c.Title, c.Category, c.IsPublished, c.TeacherId,
+                c.TeacherName, c.LessonCount, c.StudentCount, c.CreatedAt))
+            .ToList();
+
+        return new PagedResult<CourseListItemDto>(items, page.Page, page.PageSize, page.TotalCount);
     }
 
-    public async Task<CourseDto?> GetByIdAsync(Guid id, CancellationToken ct = default)
+    public async Task<CourseDetailsDto> GetAsync(Guid id, CancellationToken ct = default)
     {
-        var course = await courses.GetByIdAsync(id, ct);
-        return course is null ? null : ToDto(course);
+        var course = await courses.GetWithLessonsAsync(id, ct)
+            ?? throw NotFoundException.For("Course", id);
+        return ToDetails(course);
     }
 
-    public async Task<CourseDto> CreateAsync(CreateCourseRequest request, CancellationToken ct = default)
+    public async Task<CourseDetailsDto> CreateAsync(CreateCourseRequest request, CancellationToken ct = default)
     {
-        if (!await users.ExistsAsync(request.TeacherId, ct))
+        var teacher = await users.GetByIdAsync(request.TeacherId, ct)
+            ?? throw NotFoundException.For("User", request.TeacherId);
+        if (teacher.Role is not (UserRole.Teacher or UserRole.Admin))
         {
-            throw new InvalidOperationException($"Teacher {request.TeacherId} not found.");
+            throw new BusinessRuleException("Only a teacher or admin can own a course.");
         }
 
         var course = new Course
         {
             Id = Guid.NewGuid(),
             Title = request.Title.Trim(),
-            Description = request.Description.Trim(),
-            Category = request.Category.Trim(),
-            TeacherId = request.TeacherId,
+            Description = request.Description?.Trim() ?? string.Empty,
+            Category = request.Category.Trim().ToLowerInvariant(),
+            TeacherId = teacher.Id,
+            Teacher = teacher,
             CreatedAt = clock.GetUtcNow().UtcDateTime,
         };
 
         await courses.AddAsync(course, ct);
         await courses.SaveChangesAsync(ct);
-        return ToDto(course);
+        return ToDetails(course);
     }
 
-    private static CourseDto ToDto(Course c) =>
-        new(c.Id, c.Title, c.Description, c.Category, c.IsPublished, c.TeacherId, c.CreatedAt);
+    public async Task<CourseDetailsDto> UpdateAsync(Guid id, UpdateCourseRequest request, CancellationToken ct = default)
+    {
+        var course = await courses.GetWithLessonsAsync(id, ct)
+            ?? throw NotFoundException.For("Course", id);
+
+        if (request.IsPublished && course.Lessons.Count == 0)
+        {
+            throw new BusinessRuleException("A course without lessons cannot be published.");
+        }
+
+        course.Title = request.Title.Trim();
+        course.Description = request.Description?.Trim() ?? string.Empty;
+        course.Category = request.Category.Trim().ToLowerInvariant();
+        course.IsPublished = request.IsPublished;
+
+        await courses.SaveChangesAsync(ct);
+        return ToDetails(course);
+    }
+
+    public async Task DeleteAsync(Guid id, CancellationToken ct = default)
+    {
+        var course = await courses.GetByIdAsync(id, ct)
+            ?? throw NotFoundException.For("Course", id);
+
+        if (await enrollments.CountByCourseAsync(id, ct) > 0)
+        {
+            throw new ConflictException("Course has enrolled students and cannot be deleted. Unpublish it instead.");
+        }
+
+        courses.Remove(course);
+        await courses.SaveChangesAsync(ct);
+    }
+
+    private static CourseDetailsDto ToDetails(Course c) => new(
+        c.Id,
+        c.Title,
+        c.Description,
+        c.Category,
+        c.IsPublished,
+        c.CreatedAt,
+        new TeacherDto(c.TeacherId, c.Teacher?.FullName ?? string.Empty, c.Teacher?.Email ?? string.Empty),
+        [.. c.Lessons.OrderBy(l => l.Order).Select(l => new LessonSummaryDto(l.Id, l.Title, l.Order))]);
 }

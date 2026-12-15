@@ -18,5 +18,17 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     {
         // Підхоплює всі IEntityTypeConfiguration<T> з цієї збірки.
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
+
+        // Guid-ключі генерує застосунок (Guid.NewGuid()). Без ValueGeneratedNever EF вважає
+        // нову сутність із заповненим Id, додану через навігаційну колекцію, «існуючою»
+        // і виконує UPDATE замість INSERT (DbUpdateConcurrencyException: 0 rows affected).
+        foreach (var entity in modelBuilder.Model.GetEntityTypes())
+        {
+            var key = entity.FindPrimaryKey();
+            if (key is { Properties.Count: 1 } && key.Properties[0].ClrType == typeof(Guid))
+            {
+                key.Properties[0].ValueGenerated = Microsoft.EntityFrameworkCore.Metadata.ValueGenerated.Never;
+            }
+        }
     }
 }
