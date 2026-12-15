@@ -26,3 +26,12 @@ public sealed record TokenResponse(
 public sealed record UserProfileDto(Guid Id, string Email, string FullName, string Role, DateTime CreatedAt);
 
 public sealed record AccessToken(string Token, string Jti, DateTime ExpiresAt);
+
+/// <summary>
+/// Дані, які повернув зовнішній провайдер після authorization code flow.
+/// EmailVerified = провайдер підтвердив, що адреса належить користувачу.
+/// </summary>
+public sealed record ExternalIdentity(string Provider, string ProviderKey, string? Email, bool EmailVerified, string? DisplayName);
+
+/// <summary>Одноразовий код, отриманий фронтендом після входу через провайдера.</summary>
+public sealed record ExternalExchangeRequest([Required, StringLength(100, MinimumLength = 20)] string Code);

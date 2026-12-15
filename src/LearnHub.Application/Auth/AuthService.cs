@@ -15,6 +15,12 @@ public interface IAuthService
     Task<TokenResponse> RefreshAsync(RefreshRequest request, CancellationToken ct = default);
     Task LogoutAsync(Guid userId, string accessJti, DateTime accessExpiresAt, string? refreshToken, CancellationToken ct = default);
     Task<UserProfileDto> GetProfileAsync(Guid userId, CancellationToken ct = default);
+
+    /// <summary>Знаходить або створює користувача для акаунта зовнішнього провайдера.</summary>
+    Task<Guid> ResolveExternalUserAsync(ExternalIdentity identity, CancellationToken ct = default);
+
+    /// <summary>Видає пару токенів користувачу, який щойно пройшов вхід через провайдера.</summary>
+    Task<TokenResponse> IssueForUserAsync(Guid userId, CancellationToken ct = default);
 }
 
 public sealed class AuthService(
@@ -123,6 +129,66 @@ public sealed class AuthService(
         }
 
         await tokens.SaveChangesAsync(ct);
+    }
+
+    public async Task<Guid> ResolveExternalUserAsync(ExternalIdentity identity, CancellationToken ct = default)
+    {
+        // 1) Уже входив через цей провайдер — шукаємо за незмінним id у провайдера.
+        var linked = await users.GetByExternalLoginAsync(identity.Provider, identity.ProviderKey, ct);
+        if (linked is not null)
+        {
+            await users.SaveChangesAsync(ct);
+            return linked.Id;
+        }
+
+        // Без підтвердженого email не можна ні прив'язати існуючий акаунт, ні створити новий:
+        // інакше хтось міг би вказати у провайдера чужу адресу і заволодіти обліковим записом.
+        if (string.IsNullOrWhiteSpace(identity.Email) || !identity.EmailVerified)
+        {
+            throw new BusinessRuleException($"{identity.Provider} did not return a verified email address.");
+        }
+
+        var now = clock.GetUtcNow().UtcDateTime;
+        var email = NormalizeEmail(identity.Email);
+
+        // 2) Є локальний акаунт з тим самим підтвердженим email — прив'язуємо провайдера до нього.
+        //    Роль не змінюється: зовнішній вхід ніколи не підвищує права.
+        var user = await users.GetByEmailAsync(email, ct);
+        if (user is null)
+        {
+            // 3) Новий користувач — завжди Student і без пароля.
+            user = new User
+            {
+                Id = Guid.NewGuid(),
+                Email = email,
+                FullName = string.IsNullOrWhiteSpace(identity.DisplayName) ? email : identity.DisplayName.Trim(),
+                Role = UserRole.Student,
+                PasswordHash = null,
+                CreatedAt = now,
+            };
+            await users.AddAsync(user, ct);
+        }
+
+        await users.AddExternalLoginAsync(
+            new ExternalLogin
+            {
+                Id = Guid.NewGuid(),
+                UserId = user.Id,
+                Provider = identity.Provider,
+                ProviderKey = identity.ProviderKey,
+                DisplayName = identity.DisplayName,
+                CreatedAt = now,
+                LastUsedAt = now,
+            },
+            ct);
+        await users.SaveChangesAsync(ct);
+        return user.Id;
+    }
+
+    public async Task<TokenResponse> IssueForUserAsync(Guid userId, CancellationToken ct = default)
+    {
+        var user = await users.GetByIdAsync(userId, ct) ?? throw new UnauthorizedException("User no longer exists.");
+        return await IssueAsync(user, familyId: Guid.NewGuid(), ct);
     }
 
     public async Task<UserProfileDto> GetProfileAsync(Guid userId, CancellationToken ct = default) =>

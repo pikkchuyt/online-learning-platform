@@ -10,13 +10,14 @@ erDiagram
     LESSONS ||--o{ LESSON_MATERIALS : "файли"
     ENROLLMENTS ||--o| CERTIFICATES : "сертифікат"
     USERS ||--o{ REFRESH_TOKENS : "сесії"
+    USERS ||--o{ EXTERNAL_LOGINS : "вхід через GitHub"
 
     USERS {
         uuid Id PK
         varchar Email UK
         varchar FullName
         varchar Role "Student | Teacher | Admin"
-        varchar PasswordHash "bcrypt"
+        varchar PasswordHash "bcrypt, null для входу лише через OAuth"
         timestamptz CreatedAt
     }
     COURSES {
@@ -100,4 +101,13 @@ erDiagram
     REVOKED_ACCESS_TOKENS {
         varchar Jti PK
         timestamptz ExpiresAt
+    }
+    EXTERNAL_LOGINS {
+        uuid Id PK
+        uuid UserId FK
+        varchar Provider "GitHub"
+        varchar ProviderKey "id у провайдера; UK(Provider, ProviderKey)"
+        varchar DisplayName
+        timestamptz CreatedAt
+        timestamptz LastUsedAt
     }
