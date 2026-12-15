@@ -16,4 +16,13 @@ public sealed record CourseFilter(
     CourseSortField SortBy,
     bool Descending,
     int Page,
-    int PageSize);
+    int PageSize)
+{
+    /// <summary>
+    /// Видимість чернеток: null — лише опубліковані; Guid — опубліковані + чернетки цього викладача;
+    /// <see cref="AllDrafts"/> — усі (адміністратор).
+    /// </summary>
+    public Guid? DraftsOf { get; init; }
+
+    public static readonly Guid AllDrafts = Guid.Parse("ffffffff-ffff-ffff-ffff-ffffffffffff");
+}
