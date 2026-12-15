@@ -1,0 +1,62 @@
+erDiagram
+    USERS ||--o{ COURSES : "викладає (teacher_id)"
+    USERS ||--o{ ENROLLMENTS : "записується (student_id)"
+    COURSES ||--o{ LESSONS : "містить"
+    COURSES ||--o{ ENROLLMENTS : "має"
+    ENROLLMENTS ||--o{ LESSON_PROGRESS : "прогрес"
+    LESSONS ||--o{ LESSON_PROGRESS : "пройдено"
+    LESSONS ||--o{ QUIZZES : "має тести"
+    QUIZZES ||--o{ QUIZ_QUESTIONS : "питання"
+
+    USERS {
+        uuid Id PK
+        varchar Email UK
+        varchar FullName
+        varchar Role "Student | Teacher | Admin"
+        timestamptz CreatedAt
+    }
+    COURSES {
+        uuid Id PK
+        varchar Title
+        varchar Description
+        varchar Category
+        bool IsPublished
+        uuid TeacherId FK
+        timestamptz CreatedAt
+    }
+    LESSONS {
+        uuid Id PK
+        uuid CourseId FK
+        varchar Title
+        text Content
+        varchar VideoUrl
+        int Order "UK (CourseId, Order)"
+        timestamptz CreatedAt
+    }
+    ENROLLMENTS {
+        uuid Id PK
+        uuid CourseId FK
+        uuid StudentId FK
+        varchar Status
+        timestamptz EnrolledAt
+    }
+    LESSON_PROGRESS {
+        uuid Id PK
+        uuid EnrollmentId FK
+        uuid LessonId FK
+        int QuizScore
+        timestamptz CompletedAt
+    }
+    QUIZZES {
+        uuid Id PK
+        uuid LessonId FK
+        varchar Title
+        int PassingScore
+    }
+    QUIZ_QUESTIONS {
+        uuid Id PK
+        uuid QuizId FK
+        varchar Text
+        text_array Options
+        int CorrectOptionIndex
+    }
